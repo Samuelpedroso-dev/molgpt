@@ -7,6 +7,8 @@ import { digital } from "./engine/digital.js";
 import { buscarEstrutura, poseIlustrativa, Estrutura } from "./structure";
 import { Visor } from "./viewer";
 import { NAME } from "./brand";
+import { Vias, MolVia, RealVia } from "./vias";
+import { parecidas, alvoDe, atividades, linkMol, rotuloFase, Achado, Atividade } from "./rag";
 
 interface Alvo { davis: string; pdb: string; lig: string; nome: string }
 const ALVOS: Alvo[] = [
@@ -147,6 +149,8 @@ export function montarBancada(raiz: HTMLElement): () => void {
     <section class="centro">
       <div class="viz">
         <canvas class="visor" id="visor" aria-label="3D protein structure"></canvas>
+        <canvas class="visor vias" id="vias" aria-label="Pathways between molecules and real compounds" hidden></canvas>
+        <div class="abas"><button class="aba on" id="ab-est">Structure</button><button class="aba" id="ab-vias">Pathways</button></div>
         <div class="selo"><b id="s-nome">Choose a target</b><span id="s-sub"></span></div>
         <div class="controles"><button class="btn suave" id="b-bolso" disabled>Go to pocket</button><button class="btn suave" id="b-tudo" disabled>Show all</button></div>
         <p class="avisoviz" id="aviso"></p>
@@ -174,6 +178,8 @@ export function montarBancada(raiz: HTMLElement): () => void {
       <div class="linha"><span>Synthesizability</span><b id="t-sas">&mdash;</b></div><div class="barra"><i id="t-sasb"></i></div><p class="nota" id="t-sasn"></p>
       <div class="linha"><span id="t-toxe">Toxicity alert</span><b id="t-tox">&mdash;</b></div><div class="barra"><i id="t-toxb"></i></div><p class="nota" id="t-toxn"></p>
       <div class="linha"><span>Affinity percentile</span><b id="t-af">&mdash;</b></div><div class="barra"><i id="t-afb"></i></div><p class="nota" id="t-afp"></p><p class="nota" id="t-dom"></p>
+      <h4>Grounding in real data</h4>
+      <div id="rag"><p class="nota">Generate a molecule to search ChEMBL.</p></div>
       <h4>Where each piece comes from</h4>
       <div class="origem" id="origem"></div>
     </aside>
@@ -181,6 +187,11 @@ export function montarBancada(raiz: HTMLElement): () => void {
 
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => raiz.querySelector("#" + id) as T;
   const visor = new Visor($<HTMLCanvasElement>("visor"));
+  const vias = new Vias();
+  const ragMap = new Map<string, Achado[] | null>();
+  const ativMap = new Map<string, Atividade[] | null>();
+  let viaAceso = -1, aba: "est" | "vias" = "est";
+  let viaW = 0, viaH = 0, viaSujo = true;
   const mc = $<HTMLCanvasElement>("mol2d"), mctx = mc.getContext("2d")!;
   let mw = 1, mh = 1;
   const medir2d = () => {
@@ -355,7 +366,7 @@ export function montarBancada(raiz: HTMLElement): () => void {
   function guarda(m: Mol, smiles: string, st: Stats): void {
     E.hist.unshift({ smiles, mol: { ...m, nasc: null }, ...st });
     if (E.hist.length > 14) E.hist.pop();
-    E.atual = 0; desenhaTiras();
+    E.atual = 0; desenhaTiras(); montaVias(); void buscaReal(smiles);
   }
   function desenhaTiras(): void {
     const alvo = $("tiras"); alvo.textContent = "";
@@ -380,7 +391,7 @@ export function montarBancada(raiz: HTMLElement): () => void {
     ($("gerar") as HTMLButtonElement).disabled = false;
     E.atual = idx; E.smiles = g.smiles; E.mol = { ...g.mol, nasc: null }; E.novo = -1;
     $("smi").textContent = g.smiles; propsNaTela(E.mol); chips("Kept in this session", null);
-    pintaStats(g); mostraAtua(); desenhaTiras(); setEstado("Inspecting", false);
+    pintaStats(g); mostraAtua(); desenhaTiras(); setEstado("Inspecting", false); void buscaReal(g.smiles);
   }
 
   // ---- generation ----
@@ -506,6 +517,102 @@ export function montarBancada(raiz: HTMLElement): () => void {
   graf.cv.addEventListener("mouseleave", () => { E.hover = -1; });
   graf.cv.addEventListener("click", ev => { const i = pega(nosGraf, ev, graf.cv); if (i >= 0) inspeciona(i); });
 
+  // ---- grounding in real data ----
+  const CORV = ["#5cffb0", "#7cc4ff", "#c58cff", "#ffb35b", "#ff7f9a"];
+  const perfCache = new Map<string, Float32Array>();
+  /** Afinidade prevista contra cada uma das 442 quinases do painel Davis. */
+  function perfil(g: Guardada): Float32Array | null {
+    const T = E.tri; if (!T) return null;
+    const achado = perfCache.get(g.smiles); if (achado) return achado;
+    const nomes: string[] = T.m.afinidade.proteinas;
+    const out = new Float32Array(nomes.length);
+    for (let i = 0; i < nomes.length; i++) out[i] = T.afinidade(g.u, i);
+    perfCache.set(g.smiles, out);
+    return out;
+  }
+  function montaVias(): void {
+    if (!E.tri) return;
+    const mols: MolVia[] = [], reais: RealVia[] = [];
+    E.hist.slice(0, 4).forEach((g, i) => {
+      const pf = perfil(g); if (!pf) return;
+      const cor = CORV[i % CORV.length];
+      mols.push({ id: "m" + i, rot: g.smiles.slice(0, 30), cor, idx: i, perfil: pf });
+      const hits = ragMap.get(g.smiles);
+      if (hits) hits.slice(0, 4).forEach((h, k) => reais.push({
+        id: "r" + i + "_" + k,
+        rot: (h.nome ? h.nome.toLowerCase() : h.id) + ", " + h.sim + "%",
+        cor, de: "m" + i, forca: h.sim / 100,
+      }));
+    });
+    vias.definir(mols, reais);
+    viaSujo = true;
+  }
+  function pintaRag(smiles: string): void {
+    const el = $("rag");
+    const hits = ragMap.get(smiles);
+    if (hits === undefined) { el.innerHTML = '<p class="nota">Generate a molecule to search ChEMBL.</p>'; return; }
+    if (hits === null) { el.innerHTML = '<p class="nota">Searching ChEMBL for real molecules like this one.</p>'; return; }
+    if (!hits.length) {
+      el.innerHTML = '<p class="nota">Nothing in ChEMBL is 40 per cent similar to this molecule. For a generator that cuts both ways, it is new, and nothing measured supports it.</p>';
+      return;
+    }
+    let html = "";
+    for (const h of hits) {
+      const at = ativMap.get(h.id + "|" + E.alvo);
+      let medida = "";
+      if (at && at.length) {
+        const a = at[0];
+        medida = `<span class="med">${a.tipo} ${a.valor != null ? a.valor : "?"} ${a.unidade || ""} on ${a.alvo}</span>`;
+      }
+      html += `<a class="achado" href="${linkMol(h.id)}" target="_blank" rel="noopener">
+        <span class="sim">${h.sim}%</span>
+        <span class="nm">${h.nome ? h.nome.toLowerCase() : h.id}${h.retirado ? " (withdrawn)" : ""}</span>
+        <span class="fs">${rotuloFase(h.fase)}${h.ano ? ", " + h.ano : ""}</span>${medida}</a>`;
+    }
+    el.innerHTML = html + '<p class="nota">Fetched live from ChEMBL, the bioactivity database of the EMBL-EBI. The model wrote the molecule, these numbers were measured in a laboratory by someone else.</p>';
+  }
+  async function buscaReal(smiles: string): Promise<void> {
+    if (!smiles || ragMap.has(smiles)) { pintaRag(smiles); return; }
+    ragMap.set(smiles, null);
+    if (E.smiles === smiles) pintaRag(smiles);
+    const hits = await parecidas(smiles, 40, 6);
+    if (!E.vivo) return;
+    ragMap.set(smiles, hits);
+    montaVias();
+    if (E.smiles === smiles) pintaRag(smiles);
+    if (!hits || !hits.length) return;
+    const gene = ALVOS[E.alvo]?.davis;
+    if (!gene) return;
+    const idAlvo = await alvoDe(gene);
+    if (!idAlvo || !E.vivo) return;
+    for (const h of hits.slice(0, 3)) {
+      const ch = h.id + "|" + E.alvo;
+      if (ativMap.has(ch)) continue;
+      const at = await atividades(h.id, idAlvo, 3);
+      if (!E.vivo) return;
+      ativMap.set(ch, at);
+      if (E.smiles === smiles) pintaRag(smiles);
+    }
+  }
+
+  const viasT = tela("vias");
+  function trocaAba(q: "est" | "vias"): void {
+    aba = q;
+    $("ab-est").classList.toggle("on", q === "est");
+    $("ab-vias").classList.toggle("on", q === "vias");
+    ($("visor") as HTMLCanvasElement).hidden = q !== "est";
+    ($("vias") as HTMLCanvasElement).hidden = q !== "vias";
+    $("aviso").style.display = q === "est" ? "" : "none";
+    viaSujo = true;
+  }
+  $("ab-est").addEventListener("click", () => trocaAba("est"));
+  $("ab-vias").addEventListener("click", () => trocaAba("vias"));
+  viasT.cv.addEventListener("mousemove", ev => {
+    const r = viasT.cv.getBoundingClientRect();
+    viaAceso = vias.achar(ev.clientX - r.left, ev.clientY - r.top);
+  });
+  viasT.cv.addEventListener("mouseleave", () => { viaAceso = -1; });
+
   let raf = 0;
   function laco(agora: number): void {
     if (!E.vivo) return;
@@ -513,6 +620,13 @@ export function montarBancada(raiz: HTMLElement): () => void {
     if (E.gerando && E.gen && agora >= E.proxTok) { E.proxTok = agora + 30; passo(agora); }
     if (E.mol) desenha2D(mctx, mw, mh, E.mol, agora, E.gerando ? E.novo : -1, 26); else mctx.clearRect(0, 0, mw, mh);
     desenhaDisp(); desenhaGrafo();
+    if (aba === "vias") {
+      if (viaSujo || viasT.w !== viaW || viasT.h !== viaH) {
+        viaW = viasT.w; viaH = viasT.h; viaSujo = false;
+        vias.dispor(viaW, viaH);
+      }
+      vias.desenhar(viasT.c, viasT.w, viasT.h, agora, viaAceso);
+    }
     if (E.hover !== E.hoverVisto) {
       E.hoverVisto = E.hover;
       [...$("tiras").children].forEach((b, k) => b.setAttribute("data-hover", String(k === E.hover)));
@@ -536,6 +650,7 @@ export function montarBancada(raiz: HTMLElement): () => void {
         fetch(BASE + "triagem.b64.txt").then(r => { if (!r.ok) throw new Error("screening weights " + r.status); return r.text(); }),
       ]);
       E.tri = new Triagem(tm, decodeF16(deBase64(ttxt)));
+      vias.kinome(E.tri.m.afinidade.proteinas);
       if (!E.vivo) return;
       ($("gerar") as HTMLButtonElement).disabled = false; setEstado("Ready", false); comeca();
     } catch (err) { setEstado("Weights did not load", false); chips("Failed, " + (err as Error).message, false); }

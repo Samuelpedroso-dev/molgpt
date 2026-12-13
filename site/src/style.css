@@ -139,3 +139,21 @@ input[type=range]{accent-color:#fff}
 .grad{background:linear-gradient(90deg,#ff7a3d 0%,#ffd23d 22%,#7bff6b 42%,#3dd6ff 62%,#9b7bff 82%,#ff6bd6 100%);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}
 .dica-tip{position:absolute;pointer-events:none;background:#000;border:1px solid var(--lin);font:10px var(--mono);padding:5px 7px;max-width:260px;word-break:break-all;display:none;z-index:5}
 @media (max-width:980px){.centro{grid-template-rows:46vh 220px}}
+
+/* abas sobre a visualizacao central */
+.viz .abas{position:absolute;left:18px;top:52px;display:flex;gap:4px;z-index:3}
+.viz .aba{appearance:none;background:rgba(14,14,16,.78);border:1px solid var(--lin);color:var(--mut);
+  font:11px var(--mono);letter-spacing:.08em;text-transform:uppercase;padding:6px 12px;border-radius:999px;cursor:pointer;
+  backdrop-filter:blur(6px);transition:color .2s,border-color .2s,background .2s}
+.viz .aba:hover{color:var(--fg);border-color:#3a3d44}
+.viz .aba.on{color:#07080a;background:var(--fg);border-color:var(--fg)}
+.viz canvas.vias{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
+
+/* achados do ChEMBL */
+#rag .achado{display:grid;grid-template-columns:42px 1fr;gap:2px 10px;padding:8px 0;
+  border-bottom:1px solid var(--lin);text-decoration:none;color:inherit}
+#rag .achado:hover{background:rgba(255,255,255,.03)}
+#rag .achado .sim{grid-row:1/3;font:12px var(--mono);color:#5cffb0;padding-top:1px}
+#rag .achado .nm{font-size:13px;color:var(--fg);text-transform:capitalize;line-height:1.3}
+#rag .achado .fs{font:10px var(--mono);color:var(--mut);letter-spacing:.04em;text-transform:uppercase}
+#rag .achado .med{grid-column:2;font:10px var(--mono);color:#7cc4ff;margin-top:3px}
