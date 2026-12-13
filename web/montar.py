@@ -109,7 +109,7 @@ def main():
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="MolGPT, um transformer de 819.328 parametros que escreve moleculas em SMILES no navegador, com tres modelos de triagem e as metricas medidas de cada um.">
+<meta name="description" content="Synthra, um transformer de 819.328 parametros que escreve moleculas em SMILES no navegador, com tres modelos de triagem e as metricas medidas de cada um.">
 <style>
 :root{color-scheme:dark;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 body{margin:0;font:14px system-ui,sans-serif}

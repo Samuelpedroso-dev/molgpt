@@ -1,6 +1,6 @@
 <div align="center">
 
-# MolGPT
+# Synthra
 
 **A small GPT that writes molecules, running entirely in your browser, with every number measured on held out data.**
 
@@ -9,13 +9,13 @@
 ![PyTorch](https://img.shields.io/badge/PyTorch-c9d1d9?style=for-the-badge&logo=pytorch&logoColor=0a0a0a&labelColor=0a0a0a)
 ![License](https://img.shields.io/badge/license-MIT-c9d1d9?style=for-the-badge&labelColor=0a0a0a)
 
-![MolGPT results](assets/results.jpg)
+![Synthra results](assets/results.jpg)
 
 </div>
 
 ## Overview
 
-MolGPT is a transformer with 819,328 parameters that writes molecules as SMILES strings, running entirely in the browser, plus three screening models that try to answer what the generator cannot, and the measurement of each one.
+Synthra is a transformer with 819,328 parameters that writes molecules as SMILES strings, running entirely in the browser, plus three screening models that try to answer what the generator cannot, and the measurement of each one.
 
 The page lives at [molgpt.vercel.app](https://molgpt.vercel.app). Everything shown there is computed in your browser. There is no inference server.
 

@@ -1,0 +1,545 @@
+import gsap from "gsap";
+import { MolGPT, decodeF16 } from "./engine/motor.js";
+import { Triagem } from "./engine/triagem.js";
+import { parseSmiles, layout, hidrogenios, propriedades, valida } from "./engine/quimica.js";
+import { digital } from "./engine/digital.js";
+import { buscarEstrutura, poseIlustrativa, Estrutura } from "./structure";
+import { Visor } from "./viewer";
+import { NAME } from "./brand";
+
+interface Alvo { davis: string; pdb: string; lig: string; nome: string }
+const ALVOS: Alvo[] = [
+  { davis: "ABL1", pdb: "1IEP", lig: "STI", nome: "ABL1, chronic myeloid leukemia kinase" },
+  { davis: "EGFR", pdb: "1M17", lig: "AQ4", nome: "EGFR, growth factor receptor" },
+  { davis: "BRAF", pdb: "1UWH", lig: "BAX", nome: "BRAF, melanoma kinase" },
+  { davis: "p38-alpha", pdb: "1A9U", lig: "SB2", nome: "p38 alpha, stress kinase" },
+  { davis: "CDK2", pdb: "1HCK", lig: "ATP", nome: "CDK2, cell cycle kinase" },
+  { davis: "VEGFR2", pdb: "4ASD", lig: "BAX", nome: "VEGFR2, angiogenesis receptor" },
+];
+
+const BASE = import.meta.env.BASE_URL;
+const virg = (n: number, d = 2) => n.toFixed(d);
+const pct = (x: number) => Math.max(0, Math.min(100, x));
+
+interface Mol { atoms: any[]; bonds: any[]; pos: { x: number; y: number }[]; hs: number[]; nasc?: number[] | null }
+interface Stats { sas: number; toxP: number; toxA: string; mw: number; fp: ArrayLike<number>; u: any }
+interface Guardada extends Stats { smiles: string; mol: Mol }
+const tani = (a: ArrayLike<number>, b: ArrayLike<number>): number => {
+  let c = 0, na = 0, nb = 0;
+  for (let i = 0; i < a.length; i++) { if (a[i]) na++; if (b[i]) nb++; if (a[i] && b[i]) c++; }
+  return c / Math.max(1, na + nb - c);
+};
+const AXES: Record<string, { nome: string; v: (g: Guardada, af: number) => number; fixo?: [number, number] }> = {
+  sas: { nome: "Synthesizability, 1 easy to 10 hard", v: g => g.sas },
+  af: { nome: "Affinity percentile", v: (_g, af) => af, fixo: [0, 100] },
+  tox: { nome: "Toxicity alert percentile", v: g => g.toxP, fixo: [0, 100] },
+  mw: { nome: "Molecular weight", v: g => g.mw },
+};
+
+function monta(smiles: string, anterior: Mol | null, iters: number): Mol {
+  const { atoms, bonds } = parseSmiles(smiles);
+  const pos = atoms.length ? (layout as any)(atoms, bonds, iters, anterior ? anterior.pos : null) : [];
+  return { atoms, bonds, pos, hs: hidrogenios(atoms, bonds) };
+}
+
+function rotulo(a: any, h: number): string | null {
+  if (a.el === "C" && !a.carga) return null;
+  let t = a.el;
+  if (h > 0 && a.el !== "C") t += "H" + (h > 1 ? h : "");
+  if (a.carga > 0) t += a.carga > 1 ? "+" + a.carga : "+";
+  if (a.carga < 0) t += a.carga < -1 ? "-" + (-a.carga) : "-";
+  return t;
+}
+
+/** Desenho 2D da molécula, adaptado do desenho da página original do Synthra. */
+function desenha2D(c: CanvasRenderingContext2D, W: number, H: number, mol: Mol, agora: number, novo: number, pad: number): void {
+  const { atoms, bonds, pos, hs } = mol;
+  c.clearRect(0, 0, W, H);
+  if (!atoms.length || !pos.length) return;
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const p of pos) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
+  const esc = Math.max(8, Math.min(70, Math.min((W - pad * 2) / Math.max(.9, x1 - x0), (H - pad * 2) / Math.max(.9, y1 - y0))));
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const px = (p: { x: number; y: number }) => ({ x: W / 2 + (p.x - cx) * esc, y: H / 2 + (p.y - cy) * esc });
+  const alfa = (i: number) => mol.nasc ? Math.max(0, Math.min(1, (agora - (mol.nasc[i] || 0)) / 260)) : 1;
+  const viz: number[][] = atoms.map(() => []);
+  for (const b of bonds) { viz[b.a].push(b.b); viz[b.b].push(b.a); }
+  c.lineCap = "round";
+  const lg = Math.max(1, esc * .055);
+  for (const b of bonds) {
+    const al = Math.min(alfa(b.a), alfa(b.b));
+    if (al <= .02) continue;
+    const A = px(pos[b.a]), B = px(pos[b.b]);
+    c.strokeStyle = `rgba(255,255,255,${.93 * al})`; c.lineWidth = lg;
+    const dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy) || 1;
+    const ux = dx / d, uy = dy / d, nx = -uy, ny = ux;
+    const ra = rotulo(atoms[b.a], hs[b.a]) ? esc * .26 : 0, rb = rotulo(atoms[b.b], hs[b.b]) ? esc * .26 : 0;
+    const a0 = { x: A.x + ux * ra, y: A.y + uy * ra }, b0 = { x: B.x - ux * rb, y: B.y - uy * rb };
+    const sep = Math.max(2, esc * .12);
+    const linha = (o: number, f = 1) => {
+      const mx = (a0.x + b0.x) / 2, my = (a0.y + b0.y) / 2;
+      c.beginPath();
+      c.moveTo(mx + (a0.x - mx) * f + nx * o, my + (a0.y - my) * f + ny * o);
+      c.lineTo(mx + (b0.x - mx) * f + nx * o, my + (b0.y - my) * f + ny * o);
+      c.stroke();
+    };
+    if (b.o === 2) { linha(sep * .5); linha(-sep * .5); }
+    else if (b.o === 3) { linha(0); linha(sep * .85); linha(-sep * .85); }
+    else if (b.o === 4) {
+      linha(0);
+      const mx = (pos[b.a].x + pos[b.b].x) / 2, my = (pos[b.a].y + pos[b.b].y) / 2;
+      let vx = 0, vy = 0, nv = 0;
+      for (const k of viz[b.a]) if (k !== b.b) { vx += pos[k].x; vy += pos[k].y; nv++; }
+      for (const k of viz[b.b]) if (k !== b.a) { vx += pos[k].x; vy += pos[k].y; nv++; }
+      const para = Math.sign(((nv ? vx / nv : mx) - mx) * nx + ((nv ? vy / nv : my) - my) * ny) || 1;
+      c.lineWidth = lg * .8; c.strokeStyle = `rgba(255,255,255,${.62 * al})`;
+      linha(-para * sep * .95, .64);
+    } else linha(0);
+  }
+  const fs = Math.max(8, Math.min(20, esc * .42));
+  c.font = `500 ${fs}px ui-monospace, Menlo, monospace`; c.textAlign = "center"; c.textBaseline = "middle";
+  atoms.forEach((a, i) => {
+    const t = rotulo(a, hs[i]); const al = alfa(i);
+    if (al <= .02) return;
+    const P = px(pos[i]);
+    if (t) {
+      const w = c.measureText(t).width;
+      c.fillStyle = "#000"; c.beginPath(); c.ellipse(P.x, P.y, w / 2 + fs * .2, fs * .66, 0, 0, 6.2832); c.fill();
+      c.fillStyle = a.el === "N" ? `rgba(90,168,255,${al})` : a.el === "O" ? `rgba(255,143,134,${al})` : `rgba(255,255,255,${al})`;
+      c.fillText(t, P.x, P.y + fs * .04);
+    }
+    if (i === novo) {
+      const f = (agora % 900) / 900;
+      c.strokeStyle = `rgba(92,255,176,${(1 - f) * .6 * al})`; c.lineWidth = 1;
+      c.beginPath(); c.arc(P.x, P.y, fs * .5 + f * fs * 1.5, 0, 6.2832); c.stroke();
+    }
+  });
+}
+
+function deBase64(b64: string): ArrayBuffer {
+  const bruto = atob(b64.trim());
+  const u8 = new Uint8Array(bruto.length);
+  for (let i = 0; i < bruto.length; i++) u8[i] = bruto.charCodeAt(i);
+  return u8.buffer;
+}
+
+export function montarBancada(raiz: HTMLElement): () => void {
+  raiz.innerHTML = `
+  <div class="bancada">
+    <header class="topo"><a class="marca" href="#">${NAME}</a>
+      <span class="estado"><i id="ponto"></i><span id="estado">Loading</span></span>
+      <a class="btn suave" href="#" style="padding:7px 14px;font-size:12px">Back</a></header>
+    <aside class="lado">
+      <h4>Target</h4>
+      <div class="campo"><select id="alvo" aria-label="Target protein"></select></div>
+      <h4>Design</h4>
+      <div class="campo"><label>Temperature <b id="v-temp">0.80</b></label><input id="temp" type="range" min="0.4" max="1.1" step="0.05" value="0.8"></div>
+      <div class="campo"><label>Lipophilicity band <b id="v-faixa">2</b></label><div class="faixas" id="faixas"></div></div>
+      <button class="btn cheio" id="gerar" disabled>Generate molecule</button>
+      <button class="btn" id="seq" aria-pressed="false">Keep generating</button>
+      <h4>This session</h4>
+      <div class="tiras" id="tiras"></div><p class="vazio" id="vazio">Nothing yet.</p>
+      <div class="minigrafo"><span>Session graph</span><canvas id="grafo"></canvas></div>
+    </aside>
+    <section class="centro">
+      <div class="viz">
+        <canvas class="visor" id="visor" aria-label="3D protein structure"></canvas>
+        <div class="selo"><b id="s-nome">Choose a target</b><span id="s-sub"></span></div>
+        <div class="controles"><button class="btn suave" id="b-bolso" disabled>Go to pocket</button><button class="btn suave" id="b-tudo" disabled>Show all</button></div>
+        <p class="avisoviz" id="aviso"></p>
+        <div class="inset" id="inset"><div class="smi" id="smi"></div><canvas id="mol2d"></canvas></div>
+        <div class="legenda"><div><i style="background:#5cffb0"></i>binding pocket</div><div><i style="background:#fff"></i>candidate molecule</div><div><i style="background:rgba(244,244,242,.5)"></i>protein</div></div>
+      </div>
+      <div class="mapa">
+        <div class="cab"><span>Candidate map</span>
+          <label>X <select id="ax-x"></select></label><label>Y <select id="ax-y"></select></label>
+          <span class="dica2">color is toxicity alert, size is weight</span></div>
+        <canvas id="dispersao"></canvas><div class="dica-tip" id="tip"></div>
+      </div>
+    </section>
+    <aside class="dir">
+      <h4>Where it acts</h4>
+      <div id="atua"><p class="nota">Generate a molecule to see the pocket.</p></div>
+      <h4>Molecule</h4>
+      <div id="chips"></div>
+      <div class="linha"><span>Formula</span><b id="p-form">&mdash;</b></div>
+      <div class="linha"><span>Mass</span><b id="p-mw">&mdash;</b></div>
+      <div class="linha"><span>Heavy atoms</span><b id="p-at">&mdash;</b></div>
+      <div class="linha"><span>Rings</span><b id="p-an">&mdash;</b></div>
+      <div class="linha"><span>Donors, acceptors</span><b id="p-h">&mdash;</b></div>
+      <h4>Screening</h4>
+      <div class="linha"><span>Synthesizability</span><b id="t-sas">&mdash;</b></div><div class="barra"><i id="t-sasb"></i></div><p class="nota" id="t-sasn"></p>
+      <div class="linha"><span id="t-toxe">Toxicity alert</span><b id="t-tox">&mdash;</b></div><div class="barra"><i id="t-toxb"></i></div><p class="nota" id="t-toxn"></p>
+      <div class="linha"><span>Affinity percentile</span><b id="t-af">&mdash;</b></div><div class="barra"><i id="t-afb"></i></div><p class="nota" id="t-afp"></p><p class="nota" id="t-dom"></p>
+      <h4>Where each piece comes from</h4>
+      <div class="origem" id="origem"></div>
+    </aside>
+  </div>`;
+
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) => raiz.querySelector("#" + id) as T;
+  const visor = new Visor($<HTMLCanvasElement>("visor"));
+  const mc = $<HTMLCanvasElement>("mol2d"), mctx = mc.getContext("2d")!;
+  let mw = 1, mh = 1;
+  const medir2d = () => {
+    const r = mc.getBoundingClientRect(); const d = Math.min(2, window.devicePixelRatio || 1);
+    mw = Math.max(1, Math.round(r.width)); mh = Math.max(1, Math.round(r.height));
+    mc.width = Math.round(mw * d); mc.height = Math.round(mh * d); mctx.setTransform(d, 0, 0, d, 0, 0);
+    const vr = $("visor").getBoundingClientRect(), ir = $("inset").getBoundingClientRect();
+    visor.ancora = { x: ir.left - vr.left + ir.width, y: ir.top - vr.top + 6 };
+  };
+  const ro = new ResizeObserver(medir2d); ro.observe(mc); ro.observe($("visor")); medir2d();
+
+  // generic crisp canvas
+  function tela(id: string) {
+    const cv = $<HTMLCanvasElement>(id), c = cv.getContext("2d")!;
+    const o = { cv, c, w: 1, h: 1 };
+    const m = () => { const r = cv.getBoundingClientRect(), d = Math.min(2, window.devicePixelRatio || 1); o.w = Math.max(1, Math.round(r.width)); o.h = Math.max(1, Math.round(r.height)); cv.width = Math.round(o.w * d); cv.height = Math.round(o.h * d); c.setTransform(d, 0, 0, d, 0, 0); };
+    const r2 = new ResizeObserver(m); r2.observe(cv); m();
+    return { ...o, ro: r2, get w() { return o.w; }, get h() { return o.h; } };
+  }
+  const disp = tela("dispersao"), graf = tela("grafo");
+
+  const E = {
+    modelo: null as any, tri: null as any, gen: null as Generator | null,
+    smiles: "", mol: null as Mol | null, nasc: [] as number[], novo: -1,
+    gerando: false, seq: false, temp: .8, faixa: 2, alvo: 0, proxTok: 0, fim: 0,
+    est: null as Estrutura | null, estOk: false, hist: [] as Guardada[], atual: -1,
+    hover: -1, hoverVisto: -2, ax: "sas", ay: "af", vivo: true,
+  };
+
+  // ---- controls ----
+  const sel = $<HTMLSelectElement>("alvo");
+  ALVOS.forEach((a, i) => { const o = document.createElement("option"); o.value = String(i); o.textContent = a.nome; sel.appendChild(o); });
+  const fx = $("faixas");
+  for (let f = 0; f < 5; f++) {
+    const b = document.createElement("button");
+    b.textContent = String(f); b.setAttribute("aria-pressed", String(f === E.faixa));
+    b.addEventListener("click", () => { E.faixa = f; [...fx.children].forEach((c, i) => c.setAttribute("aria-pressed", String(i === f))); $("v-faixa").textContent = String(f); });
+    fx.appendChild(b);
+  }
+  $<HTMLInputElement>("temp").addEventListener("input", e => { E.temp = parseFloat((e.target as HTMLInputElement).value); $("v-temp").textContent = virg(E.temp); });
+  const axX = $<HTMLSelectElement>("ax-x"), axY = $<HTMLSelectElement>("ax-y");
+  for (const k of Object.keys(AXES)) for (const s2 of [axX, axY]) { const o = document.createElement("option"); o.value = k; o.textContent = AXES[k].nome; s2.appendChild(o); }
+  axX.value = E.ax; axY.value = E.ay;
+  axX.addEventListener("change", () => { E.ax = axX.value; }); axY.addEventListener("change", () => { E.ay = axY.value; });
+
+  const setEstado = (t: string, vivo = true) => { $("estado").textContent = t; $("ponto").className = vivo ? "" : "parado"; };
+  setEstado("Loading weights", true);
+
+  function origem(): void {
+    const e = E.est;
+    const linhas = [
+      "Molecule, written by the generator in this browser, no server",
+      "Validity, local check, more permissive than RDKit",
+      "Screening, three models trained on ZINC250k, Tox21 and Davis",
+      e && e.ligante ? `Pocket, residues within 4.5 angstroms of the ${e.ligante.nome} ligand crystallized in ${e.id}` : "Pocket, unavailable for this structure",
+      "Molecule position, illustrative, laid in the ligand plane. This is not docking",
+      "Graph edges, Tanimoto similarity of the fingerprints of your generated molecules",
+    ];
+    $("origem").innerHTML = linhas.map(l => `<div>${l.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</div>`).join("");
+  }
+  origem();
+
+  // ---- affinity per molecule, recomputed when the target changes ----
+  const afDe = (g: Guardada): number => {
+    const T = E.tri; if (!T) return 0;
+    const idx = T.m.afinidade.proteinas.indexOf(ALVOS[E.alvo].davis);
+    if (idx < 0) return 0;
+    return T.percentil(T.quantisAfinidade(idx), T.afinidade(g.u, idx));
+  };
+
+  // ---- structure ----
+  let resSel: number | null = null;
+  async function carregaAlvo(i: number): Promise<void> {
+    E.alvo = i; E.est = null; E.estOk = false; resSel = null;
+    const a = ALVOS[i];
+    visor.definirEstrutura(null); visor.definirMolecula(null); visor.focarResiduo(null);
+    $("s-nome").textContent = a.nome; $("s-sub").textContent = `structure ${a.pdb}, loading`;
+    $("aviso").textContent = "Fetching the structure from the protein data bank";
+    ($("b-bolso") as HTMLButtonElement).disabled = true; ($("b-tudo") as HTMLButtonElement).disabled = true;
+    try {
+      const est = await buscarEstrutura(a.pdb, a.lig);
+      if (E.alvo !== i || !E.vivo) return;
+      E.est = est; E.estOk = true; visor.definirEstrutura(est);
+      $("aviso").textContent = "";
+      $("s-sub").textContent = `structure ${est.id}, ${est.res.length} residues, ${est.bolso.length} in the pocket`;
+      ($("b-bolso") as HTMLButtonElement).disabled = !est.ligante; ($("b-tudo") as HTMLButtonElement).disabled = false;
+      origem();
+      if (E.mol && E.atual >= 0) mostraAtua(); else pintaAtua(null);
+      if (E.atual >= 0 && E.hist[E.atual]) pintaStats(E.hist[E.atual]);
+    } catch (err) {
+      if (E.alvo !== i || !E.vivo) return;
+      $("aviso").textContent = "Could not fetch this protein structure. Generation and screening still work.";
+      $("s-sub").textContent = `structure ${a.pdb}, unavailable`;
+      console.warn("structure", err);
+    }
+  }
+  sel.addEventListener("change", () => { void carregaAlvo(+sel.value); if (E.atual >= 0 && E.hist[E.atual]) pintaStats(E.hist[E.atual]); });
+
+  // ---- where it acts ----
+  function pintaAtua(info: { pose: boolean } | null): void {
+    const e = E.est, c = $("atua");
+    if (!e) { c.innerHTML = `<p class="nota">${E.estOk ? "" : "The structure has not arrived yet."}</p>`; return; }
+    if (!e.ligante) { c.innerHTML = `<p class="nota ruim">This structure has no ligand, so the pocket could not be marked.</p>`; return; }
+    c.innerHTML = `<span class="chip ok">KNOWN POCKET</span><span class="chip">${info && info.pose ? "ILLUSTRATIVE POSE" : "NO MOLECULE YET"}</span>
+      <div class="linha"><span>Target</span><b>${ALVOS[E.alvo].davis}</b></div>
+      <div class="linha"><span>Structure</span><b>${e.id}</b></div>
+      <div class="linha"><span>Reference ligand</span><b>${e.ligante.nome}</b></div>
+      <div class="linha"><span>Pocket residues</span><b>${e.bolso.length}</b></div>
+      <div class="res" id="res"></div>
+      <p class="nota">The pocket is where a known ligand really binds. The pose of the generated molecule is only an illustration inside it. The model does not compute binding yet. Click a residue to find it in 3D.</p>`;
+    const box = c.querySelector("#res")!;
+    for (const r of e.bolso) {
+      const b = document.createElement("button"); b.textContent = `${r.nome}${r.num}`; b.setAttribute("aria-pressed", String(resSel === r.num));
+      b.addEventListener("click", () => { resSel = resSel === r.num ? null : r.num; visor.focarResiduo(resSel); [...box.children].forEach((x, k) => x.setAttribute("aria-pressed", String(e.bolso[k].num === resSel))); });
+      box.appendChild(b);
+    }
+  }
+  function mostraAtua(): void {
+    const e = E.est, m = E.mol;
+    if (!e || !m || !m.atoms.length) return;
+    const pts = poseIlustrativa(m.pos, m.bonds, e);
+    if (!pts) { pintaAtua(null); return; }
+    visor.definirMolecula({ atoms: m.atoms, bonds: m.bonds, pts });
+    pintaAtua({ pose: true }); visor.irAoBolso();
+  }
+  $("b-bolso").addEventListener("click", () => visor.irAoBolso());
+  $("b-tudo").addEventListener("click", () => { resSel = null; visor.focarResiduo(null); visor.verTudo(); });
+
+  // ---- screening ----
+  function limpaTriagem(): void {
+    for (const id of ["t-sas", "t-tox", "t-af"]) $(id).innerHTML = "&mdash;";
+    for (const id of ["t-sasb", "t-toxb", "t-afb"]) $(id).style.width = "0%";
+    for (const id of ["t-sasn", "t-toxn", "t-afp", "t-dom"]) { $(id).textContent = ""; $(id).className = "nota"; }
+  }
+  function calcula(m: Mol): Stats | null {
+    const T = E.tri;
+    if (!T || m.atoms.length < 2) return null;
+    const fp = digital(m.atoms, m.bonds, 1024);
+    const fpt = T.m.tox.nin === 1024 ? fp : digital(m.atoms, m.bonds, T.m.tox.nin);
+    const sas = T.sintetizabilidade(fp);
+    const lg = T.toxicologia(fpt);
+    let melhor = 0, mp = -1;
+    for (let j = 0; j < lg.length; j++) { const q = T.percentil(T.quantisTox(j), lg[j]); if (q > mp) { mp = q; melhor = j; } }
+    return { sas, toxP: mp, toxA: T.m.tox.ensaios[melhor], mw: propriedades(m.atoms, m.bonds).mw, fp, u: T.codifica(fp) };
+  }
+  function pintaStats(g: Stats): void {
+    const T = E.tri; if (!T) return;
+    $("t-sas").textContent = virg(g.sas); $("t-sasb").style.width = pct((g.sas - 1) / 9 * 100) + "%";
+    $("t-sasn").textContent = `Scale 1 to 10, ZINC median ${virg(T.m.sas.zinc.mediana)}`;
+    $("t-toxe").textContent = "Toxicity alert, " + g.toxA; $("t-tox").textContent = g.toxP.toFixed(0) + "th"; $("t-toxb").style.width = pct(g.toxP) + "%";
+    const auc = (T.m.tox.auc_3_sementes || {})[g.toxA]; $("t-toxn").textContent = auc ? "AUC of this assay " + virg(auc, 3) : "";
+    const idx = T.m.afinidade.proteinas.indexOf(ALVOS[E.alvo].davis);
+    if (idx < 0) { $("t-afp").textContent = "target outside the affinity model"; return; }
+    const pk = T.afinidade(g.u, idx), q = T.percentil(T.quantisAfinidade(idx), pk);
+    $("t-af").textContent = q.toFixed(0) + "th"; $("t-afb").style.width = pct(q) + "%";
+    $("t-afp").textContent = `pKd ${virg(pk)}, against 2 thousand ZINC molecules on the same target`;
+    const tan = T.tanimotoDavis(g.fp), fora = tan < .3;
+    $("t-dom").textContent = `Max Tanimoto ${virg(tan)} against Davis${fora ? ", outside the training domain, read it as a guess" : ", inside the domain"}`;
+    $("t-dom").className = "nota" + (fora ? " ruim" : "");
+  }
+  function propsNaTela(m: Mol): void {
+    if (!m.atoms.length) return;
+    const p = propriedades(m.atoms, m.bonds);
+    $("p-form").textContent = p.formula || "-"; $("p-mw").textContent = virg(p.mw);
+    $("p-at").textContent = String(p.pesados); $("p-an").textContent = String(p.aneis); $("p-h").textContent = `${p.hbd}, ${p.hba}`;
+  }
+  function chips(texto: string, ok: boolean | null): void {
+    $("chips").innerHTML = texto ? `<span class="chip ${ok === true ? "ok" : ok === false ? "ruim" : ""}">${texto.toUpperCase().replace(/</g, "")}</span>` : "";
+  }
+
+  // ---- history ----
+  function guarda(m: Mol, smiles: string, st: Stats): void {
+    E.hist.unshift({ smiles, mol: { ...m, nasc: null }, ...st });
+    if (E.hist.length > 14) E.hist.pop();
+    E.atual = 0; desenhaTiras();
+  }
+  function desenhaTiras(): void {
+    const alvo = $("tiras"); alvo.textContent = "";
+    $("vazio").style.display = E.hist.length ? "none" : "";
+    E.hist.forEach((g, idx) => {
+      const b = document.createElement("button"); b.className = "tira"; b.title = g.smiles;
+      b.setAttribute("aria-current", String(idx === E.atual));
+      const cv = document.createElement("canvas"); const lado = 112, d = Math.min(2, window.devicePixelRatio || 1);
+      cv.width = lado * d; cv.height = lado * d;
+      const c2 = cv.getContext("2d")!; c2.setTransform(d, 0, 0, d, 0, 0);
+      desenha2D(c2, lado, lado, g.mol, 0, -1, 16);
+      const i = document.createElement("i"); i.textContent = g.smiles;
+      b.appendChild(cv); b.appendChild(i);
+      b.addEventListener("click", () => inspeciona(idx));
+      b.addEventListener("mouseenter", () => { E.hover = idx; }); b.addEventListener("mouseleave", () => { E.hover = -1; });
+      alvo.appendChild(b);
+    });
+  }
+  function inspeciona(idx: number): void {
+    const g = E.hist[idx]; if (!g) return;
+    E.gerando = false; E.gen = null; E.seq = false; $("seq").setAttribute("aria-pressed", "false");
+    ($("gerar") as HTMLButtonElement).disabled = false;
+    E.atual = idx; E.smiles = g.smiles; E.mol = { ...g.mol, nasc: null }; E.novo = -1;
+    $("smi").textContent = g.smiles; propsNaTela(E.mol); chips("Kept in this session", null);
+    pintaStats(g); mostraAtua(); desenhaTiras(); setEstado("Inspecting", false);
+  }
+
+  // ---- generation ----
+  function comeca(): void {
+    if (!E.modelo) return;
+    E.gen = E.modelo.fluxo({ temp: E.temp, faixaLogP: E.faixa, maxTokens: 110 });
+    E.smiles = ""; E.mol = null; E.nasc = []; E.novo = -1; E.gerando = true; E.atual = -1;
+    $("smi").innerHTML = '<span class="cur"></span>';
+    limpaTriagem(); chips("Writing", null); setEstado("Generating live", true);
+    ($("gerar") as HTMLButtonElement).disabled = true; visor.definirMolecula(null);
+    if (E.est) { pintaAtua(null); visor.verTudo(); }
+    desenhaTiras();
+  }
+  function passo(agora: number): void {
+    const r = E.gen!.next();
+    if (r.done) {
+      E.gerando = false; E.gen = null;
+      const m = monta(E.smiles, E.mol, 320); E.mol = m; $("smi").textContent = E.smiles;
+      const v = valida(E.smiles);
+      ($("gerar") as HTMLButtonElement).disabled = false;
+      chips(v.ok ? "Accepted by the check" : "Rejected, " + v.motivo, v.ok);
+      setEstado(v.ok ? "Accepted" : "Rejected", false);
+      propsNaTela(m);
+      const st = v.ok && m.atoms.length > 2 ? calcula(m) : null;
+      if (st) { guarda(m, E.smiles, st); pintaStats(st); mostraAtua(); } else limpaTriagem();
+      E.fim = agora; return;
+    }
+    const { sim } = r.value as { sim: string };
+    E.smiles += sim;
+    const antes = E.mol ? E.mol.atoms.length : 0;
+    const m = monta(E.smiles, E.mol, 34);
+    for (let i = antes; i < m.atoms.length; i++) E.nasc[i] = agora;
+    m.nasc = E.nasc; E.mol = m; E.novo = m.atoms.length - 1;
+    $("smi").innerHTML = E.smiles.replace(/</g, "") + '<span class="cur"></span>';
+  }
+  $("gerar").addEventListener("click", () => { if (E.modelo) comeca(); });
+  $("seq").addEventListener("click", () => { E.seq = !E.seq; $("seq").setAttribute("aria-pressed", String(E.seq)); if (E.seq && !E.gerando && E.modelo) comeca(); });
+
+  // ---- candidate map, scatter ----
+  const corTox = (t: number) => `hsl(${Math.round(170 - 1.7 * t)} 90% 62%)`;
+  let pontosDisp: { x: number; y: number; i: number }[] = [];
+  function desenhaDisp(): void {
+    const { c, w, h } = disp;
+    c.clearRect(0, 0, w, h);
+    const AX = AXES[E.ax], AY = AXES[E.ay];
+    const L = 54, Rr = 18, T = 14, B = 30;
+    c.strokeStyle = "rgba(244,244,242,.12)"; c.lineWidth = 1; c.strokeRect(L, T, w - L - Rr, h - T - B);
+    c.fillStyle = "rgba(244,244,242,.5)"; c.font = "10px ui-monospace, Menlo, monospace";
+    c.textAlign = "center"; c.fillText(AX.nome, L + (w - L - Rr) / 2, h - 8);
+    c.save(); c.translate(12, T + (h - T - B) / 2); c.rotate(-Math.PI / 2); c.fillText(AY.nome, 0, 0); c.restore();
+    pontosDisp = [];
+    if (!E.hist.length) { c.textAlign = "center"; c.fillText("Generated molecules will appear here", L + (w - L - Rr) / 2, T + (h - T - B) / 2); return; }
+    const afs = E.hist.map(afDe);
+    const val = (ax: typeof AX, k: number) => ax.v(E.hist[k], afs[k]);
+    const dom = (ax: typeof AX, ks: number[]): [number, number] => {
+      if (ax.fixo) return ax.fixo;
+      const vs = ks.map(k => val(ax, k)); let a = Math.min(...vs), b = Math.max(...vs); if (b - a < 1e-6) { a -= 1; b += 1; }
+      const pad = (b - a) * .15; return [a - pad, b + pad];
+    };
+    const ks = E.hist.map((_, k) => k);
+    const [x0, x1] = dom(AX, ks), [y0, y1] = dom(AY, ks);
+    const sx = (v: number) => L + (v - x0) / (x1 - x0) * (w - L - Rr), sy = (v: number) => h - B - (v - y0) / (y1 - y0) * (h - T - B);
+    c.textAlign = "right"; c.fillText(y1.toFixed(AY.fixo ? 0 : 1), L - 6, T + 8); c.fillText(y0.toFixed(AY.fixo ? 0 : 1), L - 6, h - B);
+    c.textAlign = "left"; c.fillText(x0.toFixed(AX.fixo ? 0 : 1), L, h - B + 14); c.textAlign = "right"; c.fillText(x1.toFixed(AX.fixo ? 0 : 1), w - Rr, h - B + 14);
+    // links between similar molecules
+    for (let a = 0; a < E.hist.length; a++) for (let b = a + 1; b < E.hist.length; b++) {
+      const t = tani(E.hist[a].fp, E.hist[b].fp);
+      if (t < .3) continue;
+      c.strokeStyle = `rgba(244,244,242,${Math.min(.5, t * .8)})`; c.lineWidth = 1;
+      c.beginPath(); c.moveTo(sx(val(AX, a)), sy(val(AY, a))); c.lineTo(sx(val(AX, b)), sy(val(AY, b))); c.stroke();
+    }
+    E.hist.forEach((g, k) => {
+      const x = sx(val(AX, k)), y = sy(val(AY, k));
+      const r = 4 + Math.max(0, Math.min(1, (g.mw - 150) / 350)) * 8;
+      pontosDisp.push({ x, y, i: k });
+      c.fillStyle = corTox(g.toxP); c.globalAlpha = .9; c.beginPath(); c.arc(x, y, r, 0, 6.283); c.fill(); c.globalAlpha = 1;
+      if (k === E.atual || k === E.hover) { c.strokeStyle = "#fff"; c.lineWidth = 1.5; c.beginPath(); c.arc(x, y, r + 4, 0, 6.283); c.stroke(); }
+    });
+  }
+  // ---- session graph, nodes are molecules, edges are similarity ----
+  let nosGraf: { x: number; y: number; i: number }[] = [];
+  function desenhaGrafo(): void {
+    const { c, w, h } = graf; c.clearRect(0, 0, w, h);
+    const cx = w / 2, cy = h / 2 + 6, R = Math.min(w, h) * .36;
+    const n = E.hist.length; nosGraf = [];
+    c.font = "9px ui-monospace, Menlo, monospace"; c.textAlign = "center";
+    c.fillStyle = "rgba(244,244,242,.9)"; c.beginPath(); c.arc(cx, cy, 5, 0, 6.283); c.fill();
+    c.fillStyle = "rgba(244,244,242,.55)"; c.fillText(ALVOS[E.alvo].davis, cx, cy + 17);
+    const afs = E.hist.map(afDe);
+    E.hist.forEach((g, k) => {
+      const ang = -Math.PI / 2 + (k / Math.max(1, n)) * 6.2832, rr = R * (.55 + .45 * (1 - afs[k] / 100));
+      nosGraf.push({ x: cx + Math.cos(ang) * rr, y: cy + Math.sin(ang) * rr, i: k });
+    });
+    nosGraf.forEach(p => { c.strokeStyle = `rgba(92,255,176,${.08 + .3 * afs[p.i] / 100})`; c.lineWidth = 1; c.beginPath(); c.moveTo(cx, cy); c.lineTo(p.x, p.y); c.stroke(); });
+    for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) {
+      const t = tani(E.hist[a].fp, E.hist[b].fp);
+      if (t < .3) continue;
+      c.strokeStyle = `rgba(244,244,242,${Math.min(.6, t)})`; c.beginPath(); c.moveTo(nosGraf[a].x, nosGraf[a].y); c.lineTo(nosGraf[b].x, nosGraf[b].y); c.stroke();
+    }
+    nosGraf.forEach(p => {
+      const g = E.hist[p.i], ativo = p.i === E.atual || p.i === E.hover;
+      c.fillStyle = corTox(g.toxP); c.beginPath(); c.arc(p.x, p.y, ativo ? 6 : 4, 0, 6.283); c.fill();
+      if (ativo) { c.strokeStyle = "#fff"; c.beginPath(); c.arc(p.x, p.y, 9, 0, 6.283); c.stroke(); }
+    });
+  }
+  function pega(lista: { x: number; y: number; i: number }[], ev: MouseEvent, el: HTMLElement): number {
+    const r = el.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top;
+    let best = -1, bd = 16;
+    for (const p of lista) { const d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; best = p.i; } }
+    return best;
+  }
+  const tip = $("tip");
+  disp.cv.addEventListener("mousemove", ev => {
+    E.hover = pega(pontosDisp, ev, disp.cv);
+    if (E.hover >= 0) {
+      const r = disp.cv.getBoundingClientRect(); const g = E.hist[E.hover];
+      tip.style.display = "block"; tip.textContent = g.smiles; tip.style.left = Math.min(r.width - 270, ev.clientX - r.left + 12) + "px"; tip.style.top = (ev.clientY - r.top - 4 + disp.cv.offsetTop) + "px";
+    } else tip.style.display = "none";
+  });
+  disp.cv.addEventListener("mouseleave", () => { E.hover = -1; tip.style.display = "none"; });
+  disp.cv.addEventListener("click", ev => { const i = pega(pontosDisp, ev, disp.cv); if (i >= 0) inspeciona(i); });
+  graf.cv.addEventListener("mousemove", ev => { E.hover = pega(nosGraf, ev, graf.cv); });
+  graf.cv.addEventListener("mouseleave", () => { E.hover = -1; });
+  graf.cv.addEventListener("click", ev => { const i = pega(nosGraf, ev, graf.cv); if (i >= 0) inspeciona(i); });
+
+  let raf = 0;
+  function laco(agora: number): void {
+    if (!E.vivo) return;
+    raf = requestAnimationFrame(laco);
+    if (E.gerando && E.gen && agora >= E.proxTok) { E.proxTok = agora + 30; passo(agora); }
+    if (E.mol) desenha2D(mctx, mw, mh, E.mol, agora, E.gerando ? E.novo : -1, 26); else mctx.clearRect(0, 0, mw, mh);
+    desenhaDisp(); desenhaGrafo();
+    if (E.hover !== E.hoverVisto) {
+      E.hoverVisto = E.hover;
+      [...$("tiras").children].forEach((b, k) => b.setAttribute("data-hover", String(k === E.hover)));
+    }
+    if (!E.gerando && E.seq && E.modelo && E.fim && agora - E.fim > 2200) comeca();
+  }
+  raf = requestAnimationFrame(laco);
+
+  // ---- weights ----
+  (async () => {
+    try {
+      const [meta, resp] = await Promise.all([
+        fetch(BASE + "molgpt.json").then(r => { if (!r.ok) throw new Error("json " + r.status); return r.json(); }),
+        fetch(BASE + "molgpt.b64.txt").then(r => { if (!r.ok) throw new Error("weights " + r.status); return r.text(); }),
+      ]);
+      const buf = deBase64(resp);
+      if (buf.byteLength !== meta.n_params * 2) throw new Error("unexpected size, " + buf.byteLength);
+      E.modelo = new MolGPT(meta, decodeF16(buf));
+      const [tm, ttxt] = await Promise.all([
+        fetch(BASE + "triagem.json").then(r => { if (!r.ok) throw new Error("screening " + r.status); return r.json(); }),
+        fetch(BASE + "triagem.b64.txt").then(r => { if (!r.ok) throw new Error("screening weights " + r.status); return r.text(); }),
+      ]);
+      E.tri = new Triagem(tm, decodeF16(deBase64(ttxt)));
+      if (!E.vivo) return;
+      ($("gerar") as HTMLButtonElement).disabled = false; setEstado("Ready", false); comeca();
+    } catch (err) { setEstado("Weights did not load", false); chips("Failed, " + (err as Error).message, false); }
+  })();
+  void carregaAlvo(0);
+
+  return () => {
+    E.vivo = false; cancelAnimationFrame(raf); ro.disconnect(); disp.ro.disconnect(); graf.ro.disconnect(); visor.destruir(); gsap.killTweensOf("*");
+  };
+}
