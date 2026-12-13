@@ -137,7 +137,7 @@ export function montarBancada(raiz: HTMLElement): () => void {
     <header class="topo"><a class="marca" href="#">${NAME}</a>
       <span class="estado"><i id="ponto"></i><span id="estado">Loading</span></span>
       <a class="btn suave" href="#" style="padding:7px 14px;font-size:12px">Back</a></header>
-    <aside class="lado">
+    <aside class="lado" id="cartaoE"><button class="fecha" id="fe" aria-label="Collapse controls">&minus;</button>
       <h4>Target</h4>
       <div class="campo"><select id="alvo" aria-label="Target protein"></select></div>
       <h4>Describe what you want</h4>
@@ -151,9 +151,9 @@ export function montarBancada(raiz: HTMLElement): () => void {
       <div class="campo"><label>Lipophilicity band <b id="v-faixa">2</b></label><div class="faixas" id="faixas"></div></div>
       <button class="btn cheio" id="gerar" disabled>Generate molecule</button>
       <button class="btn" id="seq" aria-pressed="false">Keep generating</button>
-      <h4>This session</h4>
+      <details class="extra"><summary>This session</summary>
       <div class="tiras" id="tiras"></div><p class="vazio" id="vazio">Nothing yet.</p>
-      <div class="minigrafo"><span>Session graph</span><canvas id="grafo"></canvas></div>
+      <div class="minigrafo"><span>Session graph</span><canvas id="grafo"></canvas></div></details>
     </aside>
     <section class="centro">
       <div class="viz">
@@ -168,9 +168,9 @@ export function montarBancada(raiz: HTMLElement): () => void {
         <div class="legenda" id="legenda0"><div><i style="background:#5cffb0"></i>binding pocket</div><div><i style="background:#fff"></i>candidate molecule</div><div><i style="background:rgba(244,244,242,.5)"></i>protein</div></div>
       </div>
     </section>
-    <aside class="dir">
-      <h4>Where it acts</h4>
-      <div id="atua"><p class="nota">Generate a molecule to see the pocket.</p></div>
+    <aside class="dir" id="cartaoD"><button class="fecha" id="fd" aria-label="Collapse details">&minus;</button>
+      <details class="extra"><summary>Where it acts</summary>
+      <div id="atua"><p class="nota">Generate a molecule to see the pocket.</p></div></details>
       <h4>Molecule</h4>
       <div id="chips"></div>
       <div class="linha"><span>Formula</span><b id="p-form">&mdash;</b></div>
@@ -190,8 +190,8 @@ export function montarBancada(raiz: HTMLElement): () => void {
           <span class="dica2">color is toxicity alert, size is weight</span></div>
         <canvas id="dispersao"></canvas><div class="dica-tip" id="tip"></div>
       </div>
-      <h4>Where each piece comes from</h4>
-      <div class="origem" id="origem"></div>
+      <details class="extra"><summary>Where each piece comes from</summary>
+      <div class="origem" id="origem"></div></details>
     </aside>
   </div>`;
 
@@ -597,6 +597,8 @@ export function montarBancada(raiz: HTMLElement): () => void {
 
   // ---- grounding in real data ----
   const CORV = ["#5cffb0", "#7cc4ff", "#c58cff", "#ffb35b", "#ff7f9a"];
+  // mesma paleta das partículas da abertura
+  const CORV2 = ["#2ee6d6", "#34c8f0", "#4da3ff", "#7b8bff", "#9b7bff", "#c46bff", "#ff6bd6", "#ff7f9a", "#ff8f6a", "#ffb35b"];
   const perfCache = new Map<string, Float32Array>();
   /** Afinidade prevista contra cada uma das 442 quinases do painel Davis. */
   function perfil(g: Guardada): Float32Array | null {
@@ -686,6 +688,8 @@ export function montarBancada(raiz: HTMLElement): () => void {
     (raiz.querySelector(".viz .inset") as HTMLElement).classList.toggle("alto", q === "cons");
     (raiz.querySelector(".selo") as HTMLElement).style.display = q === "cons" ? "none" : "";
     (raiz.querySelector(".controles") as HTMLElement).style.display = q === "cons" ? "none" : "";
+    (raiz.querySelector(".topo .marca") as HTMLElement).style.display = q === "cons" ? "none" : "";
+    (raiz.querySelector(".topo .estado") as HTMLElement).style.display = q === "cons" ? "none" : "";
     $("legenda0").style.display = q === "est" ? "" : "none";
     viaSujo = true; consSujo = true;
   }
@@ -726,13 +730,26 @@ export function montarBancada(raiz: HTMLElement): () => void {
     const r = consCv.getBoundingClientRect();
     const d = Math.min(2, window.devicePixelRatio || 1);
     cena = cenaConsola(consCv, lista, ALVOS[E.alvo]?.nome || "", Math.round(r.width * d), Math.round(r.height * d));
-    consW = Math.round(r.width); consH = Math.round(r.height); consQ = 0;
+    consW = Math.round(r.width); consH = Math.round(r.height);
   }
   viasT.cv.addEventListener("mousemove", ev => {
     const r = viasT.cv.getBoundingClientRect();
     viaAceso = vias.achar(ev.clientX - r.left, ev.clientY - r.top);
   });
   viasT.cv.addEventListener("mouseleave", () => { viaAceso = -1; });
+
+  // cartões flutuantes, entrada e recolher
+  function recolhe(cartao: HTMLElement, bt: HTMLElement): void {
+    const fechado = cartao.classList.toggle("recolhido");
+    bt.textContent = fechado ? "+" : "\u2212";
+    gsap.to(cartao, { duration: .45, ease: "power3.inOut" });
+  }
+  $("fe").addEventListener("click", () => recolhe($("cartaoE"), $("fe")));
+  $("fd").addEventListener("click", () => recolhe($("cartaoD"), $("fd")));
+  gsap.from([$("cartaoE"), $("cartaoD")], {
+    opacity: 0, y: 16, duration: .7, stagger: .09, ease: "power3.out", delay: .1, clearProps: "transform",
+  });
+  gsap.from(raiz.querySelector(".viz .abas"), { opacity: 0, y: 14, duration: .6, ease: "power3.out", delay: .3 });
 
   let raf = 0;
   function laco(agora: number): void {
@@ -744,7 +761,22 @@ export function montarBancada(raiz: HTMLElement): () => void {
     if (aba === "cons") {
       const r = consCv.getBoundingClientRect();
       if (consSujo || Math.round(r.width) !== consW || Math.round(r.height) !== consH) { consSujo = false; montaConsola(); }
-      if (cena) { cena.render(consQ % cena.frames); consQ++; }
+      if (cena) {
+        if (E.gerando) consQ++;
+        cena.render(consQ % cena.frames);
+        const c2 = consCv.getContext("2d");
+        if (c2) {
+          c2.save();
+          c2.setTransform(1, 0, 0, 1, 0, 0);
+          c2.globalCompositeOperation = "color";
+          const gr = c2.createLinearGradient(0, 0, consCv.width, consCv.height);
+          CORV2.forEach((cor, i) => gr.addColorStop(i / (CORV2.length - 1), cor));
+          c2.fillStyle = gr;
+          c2.globalAlpha = .92;
+          c2.fillRect(0, 0, consCv.width, consCv.height);
+          c2.restore();
+        }
+      }
     }
     if (aba === "vias") {
       if (viaSujo || viasT.w !== viaW || viasT.h !== viaH) {

@@ -181,3 +181,40 @@ input[type=range]{accent-color:#fff}
 .lado textarea::placeholder{color:#5a5f69}
 .lado #b-pedido{margin-top:8px}
 .lado #pedido-lido{font-size:11px;line-height:1.5;margin-top:8px}
+
+/* bancada minimalista: tela cheia com cartões suspensos */
+.bancada{display:block}
+.bancada .topo{position:absolute;left:0;right:0;top:0;height:56px;z-index:6;
+  background:linear-gradient(#000 40%,transparent);border-bottom:none;pointer-events:none}
+.bancada .topo>*{pointer-events:auto}
+.centro{position:absolute;inset:0}
+.lado,.dir{position:absolute;top:70px;z-index:5;width:286px;max-height:calc(100vh - 104px);
+  background:rgba(7,7,9,.72);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:16px 16px 18px;
+  overflow:auto;scrollbar-width:thin;transition:max-height .45s cubic-bezier(.65,0,.35,1),padding .45s}
+.lado{left:18px;border-right:1px solid rgba(255,255,255,.08)}
+.dir{right:18px;width:322px;border-left:1px solid rgba(255,255,255,.08)}
+.lado.recolhido,.dir.recolhido{max-height:46px;overflow:hidden;padding-top:12px;padding-bottom:12px}
+.fecha{position:absolute;right:12px;top:10px;width:22px;height:22px;border-radius:50%;
+  background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);color:var(--mut);
+  font:13px var(--mono);line-height:1;cursor:pointer;z-index:2;transition:color .2s,background .2s}
+.fecha:hover{color:var(--fg);background:rgba(255,255,255,.12)}
+.lado h4:first-of-type,.dir h4:first-of-type{padding-right:28px}
+details.extra{margin:18px 0 0;border-top:1px solid rgba(255,255,255,.07);padding-top:12px}
+details.extra>summary{font:10px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--mut);
+  cursor:pointer;list-style:none;padding:2px 0;transition:color .2s}
+details.extra>summary::-webkit-details-marker{display:none}
+details.extra>summary::after{content:"+";float:right;font-size:12px}
+details.extra[open]>summary::after{content:"\2212"}
+details.extra>summary:hover{color:var(--fg)}
+.dir .mapa{height:188px;margin-top:10px}
+.viz .abas{bottom:18px;right:360px}
+.viz .inset{bottom:18px;left:324px;width:206px}
+.viz .inset.alto{bottom:190px}
+@media (max-width:1200px){
+  .viz .abas{right:18px;bottom:18px}
+  .viz .inset{left:18px;bottom:190px}
+}
+
+.bancada .topo{justify-content:flex-end}
+.bancada .topo .marca{margin-right:auto}
