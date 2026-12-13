@@ -25,6 +25,44 @@ export function ruido(n: number): Forma {
   return f;
 }
 
+/** Globo em rede: casca com adensamentos, filamentos retos cruzando o interior e faíscas soltas. */
+export function esfera(n: number): Forma {
+  const f = nova(n);
+  const NF = 110;
+  const fil: number[] = [];
+  for (let i = 0; i < NF; i++) {
+    const a = dirAleatoria(), b = dirAleatoria();
+    fil.push(a[0], a[1], a[2], b[0], b[1], b[2]);
+  }
+  for (let i = 0; i < n; i++) {
+    const q = R();
+    let x: number, y: number, z: number;
+    if (q < .64) {
+      const d = dirAleatoria();
+      const m = 1 + .075 * Math.sin(5.2 * d[0] + 2.1 * d[1]) * Math.sin(4.4 * d[2] - 1.7 * d[1])
+        + .042 * Math.sin(11 * d[1] + 3 * d[2]) + .02 * Math.sin(23 * d[0] - 7 * d[2]);
+      const r = .99 * m + gauss() * .026;
+      x = d[0] * r; y = d[1] * r; z = d[2] * r;
+      f.c[i] = R() < .09 ? 1 + Math.floor(R() * 4) : 0;
+    } else if (q < .9) {
+      const k = Math.floor(R() * NF) * 6;
+      const t = R();
+      const ax = fil[k], ay = fil[k + 1], az = fil[k + 2];
+      const bx = fil[k + 3], by = fil[k + 4], bz = fil[k + 5];
+      x = (ax + (bx - ax) * t) * .99 + gauss() * .005;
+      y = (ay + (by - ay) * t) * .99 + gauss() * .005;
+      z = (az + (bz - az) * t) * .99 + gauss() * .005;
+      f.c[i] = 0;
+    } else {
+      const d = dirAleatoria(), r = Math.cbrt(R()) * .92;
+      x = d[0] * r; y = d[1] * r; z = d[2] * r;
+      f.c[i] = R() < .3 ? 2 : 0;
+    }
+    f.p[i * 3] = x; f.p[i * 3 + 1] = y; f.p[i * 3 + 2] = z;
+  }
+  return f;
+}
+
 export function cerebro(n: number): Forma {
   const f = nova(n);
   for (let i = 0; i < n; i++) {
@@ -32,15 +70,18 @@ export function cerebro(n: number): Forma {
     let x: number, y: number, z: number;
     if (s < .8) {
       let d = dirAleatoria();
-      for (let t = 0; t < 12; t++) {
+      for (let t = 0; t < 34; t++) {
         const f = Math.abs(Math.sin(8 * d[2] + 3 * d[0] + 2 * d[1])) * Math.abs(Math.sin(7 * d[1] + 2 * d[2] - 2 * d[0]));
         const fenda = Math.abs(d[0]) < .05 && d[1] > -.1;
-        if (f < .42 && !fenda) break;
+        if (f < .3 && !fenda) break;
         d = dirAleatoria();
       }
       let [dx, dy, dz] = d;
-      const sulco = 1 - .2 * Math.exp(-Math.pow(dx / .09, 2)) * Math.max(0, dy + .2);
-      const giro = 1 + .1 * Math.sin(9 * dx + 3 * dy) * Math.sin(8 * dz + 2 * dy) + .06 * Math.sin(14 * dy + 5 * dz);
+      const sulco = 1 - .22 * Math.exp(-Math.pow(dx / .085, 2)) * Math.max(0, dy + .2);
+      const giro = 1 + .1 * Math.sin(9 * dx + 3 * dy) * Math.sin(8 * dz + 2 * dy) + .06 * Math.sin(14 * dy + 5 * dz)
+        + .032 * Math.sin(23 * dz + 8 * dx) * Math.sin(19 * dy + 4 * dx)
+        + .018 * Math.sin(37 * dy + 13 * dx) * Math.sin(31 * dz - 11 * dy)
+        + .009 * Math.sin(58 * dz + 17 * dy);
       const base = dy < -.3 ? .82 : 1;
       const k = sulco * giro;
       x = dx * .8 * k; y = dy * .6 * k * base + .12; z = dz * .98 * k;
@@ -80,16 +121,16 @@ export function molecula(n: number, smiles: string): Forma {
   const P = rot.map(q => [(q.x - cx) * esc, -(q.y - cy) * esc] as [number, number]);
   const cor = (el: string): number => el === "N" ? 2 : el === "O" ? 4 : el === "S" ? 3 : el === "C" ? 0 : 1;
   for (let i = 0; i < n; i++) {
-    if (R() < .5 && bonds.length) {
+    if (R() < .64 && bonds.length) {
       const b = bonds[Math.floor(R() * bonds.length)];
       const t = R(), A = P[b.a], B = P[b.b];
-      f.p[i * 3] = A[0] + (B[0] - A[0]) * t + gauss() * .004;
-      f.p[i * 3 + 1] = A[1] + (B[1] - A[1]) * t + gauss() * .004;
-      f.p[i * 3 + 2] = gauss() * .01;
+      f.p[i * 3] = A[0] + (B[0] - A[0]) * t + gauss() * .0013;
+      f.p[i * 3 + 1] = A[1] + (B[1] - A[1]) * t + gauss() * .0013;
+      f.p[i * 3 + 2] = gauss() * .004;
       f.c[i] = 0;
     } else {
       const k = Math.floor(R() * atoms.length), A = P[k], el = atoms[k].el;
-      const r = (el === "C" ? .05 : .09) * Math.cbrt(R());
+      const r = (el === "C" ? .03 : .058) * Math.cbrt(R());
       const d = dirAleatoria();
       f.p[i * 3] = A[0] + d[0] * r; f.p[i * 3 + 1] = A[1] + d[1] * r; f.p[i * 3 + 2] = d[2] * r;
       f.c[i] = cor(el);
@@ -102,7 +143,7 @@ export function proteina(n: number): Forma {
   const f = nova(n);
   const curva = (t: number): [number, number, number] =>
     [Math.sin(t) + 2 * Math.sin(2 * t), Math.cos(t) - 2 * Math.cos(2 * t), -Math.sin(3 * t)];
-  const voltas = 34;
+  const voltas = 72;
   for (let i = 0; i < n; i++) {
     const t = R() * 6.2832;
     const e = 1e-3;
@@ -116,7 +157,7 @@ export function proteina(n: number): Forma {
     const un = Math.hypot(ux, uy, uz) || 1; ux /= un; uy /= un; uz /= un;
     const vx = ty * uz - tz * uy, vy = tz * ux - tx * uz, vz = tx * uy - ty * ux;
     const ang = t * voltas + (R() < .5 ? 0 : 3.1416);
-    const rr = .34 + gauss() * .015;
+    const rr = (.3 + .07 * Math.sin(t * 5.1)) + gauss() * .006;
     const px = A[0] + (Math.cos(ang) * ux + Math.sin(ang) * vx) * rr;
     const py = A[1] + (Math.cos(ang) * uy + Math.sin(ang) * vy) * rr;
     const pz = A[2] + (Math.cos(ang) * uz + Math.sin(ang) * vz) * rr;
@@ -143,9 +184,9 @@ export function dna(n: number): Forma {
     else {
       const u = R() * 2 - 1;
       x = Math.cos(th) * raio * u; z = Math.sin(th) * raio * u;
-      cor = (Math.floor(y * 11) % 2) ? 1 : 0;
+      cor = (Math.floor(y * 16) % 2) ? 1 : 0;
       // só desenha degrau em alturas discretas
-      const yy = Math.round(y * 11) / 11;
+      const yy = Math.round(y * 16) / 16;
       const th2 = yy * 3.2;
       x = Math.cos(th2) * raio * u; z = Math.sin(th2) * raio * u;
       f.p[i * 3 + 1] = yy;
