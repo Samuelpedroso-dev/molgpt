@@ -150,21 +150,15 @@ export function montarBancada(raiz: HTMLElement): () => void {
     </aside>
     <section class="centro">
       <div class="viz">
-        <canvas class="visor" id="visor" aria-label="3D protein structure"></canvas>
+        <canvas class="visor" id="visor" aria-label="3D protein structure" hidden></canvas>
         <canvas class="visor vias" id="vias" aria-label="Pathways between molecules and real compounds" hidden></canvas>
-        <canvas class="visor consola" id="consola" aria-label="Session console" hidden></canvas>
-        <div class="abas"><button class="aba on" id="ab-est">Structure</button><button class="aba" id="ab-vias">Pathways</button><button class="aba" id="ab-cons">Console</button></div>
+        <canvas class="visor consola" id="consola" aria-label="Session console"></canvas>
+        <div class="abas"><button class="aba on" id="ab-cons">Console</button><button class="aba" id="ab-est">Structure</button><button class="aba" id="ab-vias">Pathways</button></div>
         <div class="selo"><b id="s-nome">Choose a target</b><span id="s-sub"></span></div>
         <div class="controles"><button class="btn suave" id="b-bolso" disabled>Go to pocket</button><button class="btn suave" id="b-tudo" disabled>Show all</button></div>
         <p class="avisoviz" id="aviso"></p>
         <div class="inset" id="inset"><div class="smi" id="smi"></div><canvas id="mol2d"></canvas></div>
         <div class="legenda" id="legenda0"><div><i style="background:#5cffb0"></i>binding pocket</div><div><i style="background:#fff"></i>candidate molecule</div><div><i style="background:rgba(244,244,242,.5)"></i>protein</div></div>
-      </div>
-      <div class="mapa">
-        <div class="cab"><span>Candidate map</span>
-          <label>X <select id="ax-x"></select></label><label>Y <select id="ax-y"></select></label>
-          <span class="dica2">color is toxicity alert, size is weight</span></div>
-        <canvas id="dispersao"></canvas><div class="dica-tip" id="tip"></div>
       </div>
     </section>
     <aside class="dir">
@@ -183,6 +177,12 @@ export function montarBancada(raiz: HTMLElement): () => void {
       <div class="linha"><span>Affinity percentile</span><b id="t-af">&mdash;</b></div><div class="barra"><i id="t-afb"></i></div><p class="nota" id="t-afp"></p><p class="nota" id="t-dom"></p>
       <h4>Grounding in real data</h4>
       <div id="rag"><p class="nota">Generate a molecule to search ChEMBL.</p></div>
+      <div class="mapa">
+        <div class="cab"><span>Candidate map</span>
+          <label>X <select id="ax-x"></select></label><label>Y <select id="ax-y"></select></label>
+          <span class="dica2">color is toxicity alert, size is weight</span></div>
+        <canvas id="dispersao"></canvas><div class="dica-tip" id="tip"></div>
+      </div>
       <h4>Where each piece comes from</h4>
       <div class="origem" id="origem"></div>
     </aside>
@@ -193,7 +193,7 @@ export function montarBancada(raiz: HTMLElement): () => void {
   const vias = new Vias();
   const ragMap = new Map<string, Achado[] | null>();
   const ativMap = new Map<string, Atividade[] | null>();
-  let viaAceso = -1, aba: "est" | "vias" | "cons" = "est";
+  let viaAceso = -1, aba: "est" | "vias" | "cons" = "cons";
   let cena: Scene | null = null, consSujo = true, consW = 0, consH = 0, consQ = 0;
   let viaW = 0, viaH = 0, viaSujo = true;
   const mc = $<HTMLCanvasElement>("mol2d"), mctx = mc.getContext("2d")!;
@@ -612,7 +612,7 @@ export function montarBancada(raiz: HTMLElement): () => void {
     ($("vias") as HTMLCanvasElement).hidden = q !== "vias";
     ($("consola") as HTMLCanvasElement).hidden = q !== "cons";
     $("aviso").style.display = q === "est" ? "" : "none";
-    $("inset").style.display = q === "cons" ? "none" : "";
+    (raiz.querySelector(".viz .inset") as HTMLElement).classList.toggle("alto", q === "cons");
     (raiz.querySelector(".selo") as HTMLElement).style.display = q === "cons" ? "none" : "";
     (raiz.querySelector(".controles") as HTMLElement).style.display = q === "cons" ? "none" : "";
     $("legenda0").style.display = q === "est" ? "" : "none";
@@ -621,6 +621,7 @@ export function montarBancada(raiz: HTMLElement): () => void {
   $("ab-est").addEventListener("click", () => trocaAba("est"));
   $("ab-vias").addEventListener("click", () => trocaAba("vias"));
   $("ab-cons").addEventListener("click", () => trocaAba("cons"));
+  trocaAba("cons");
 
   // ---- consola, o kit de eventos alimentado pela sessão ----
   const consCv = $<HTMLCanvasElement>("consola");

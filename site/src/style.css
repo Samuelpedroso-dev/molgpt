@@ -158,3 +158,19 @@ input[type=range]{accent-color:#fff}
 #rag .achado .fs{font:10px var(--mono);color:var(--mut);letter-spacing:.04em;text-transform:uppercase}
 #rag .achado .med{grid-column:2;font:10px var(--mono);color:#7cc4ff;margin-top:3px}
 .viz canvas.consola{position:absolute;inset:0;width:100%;height:100%}
+
+/* bancada no padrão do kit: consola ocupa o centro inteiro */
+.centro{display:block}
+.viz{position:absolute;inset:0}
+.dir .mapa{border:1px solid var(--lin);border-radius:6px;height:210px;margin-bottom:4px}
+.dir .mapa .cab{padding:7px 9px;gap:8px;font-size:9px}
+.dir .mapa .cab label{display:flex;align-items:center;gap:4px}
+.dir .mapa .cab select{max-width:104px;font-size:10px}
+.dir .mapa .cab .dica2{display:none}
+.viz .abas{top:14px;left:14px}
+.viz .inset{bottom:14px;left:14px;width:232px}
+
+/* abas fora do caminho do cabeçalho do kit */
+.viz .abas{top:auto;bottom:14px;right:14px;left:auto}
+.viz .inset{bottom:14px;left:14px;width:218px}
+.viz .inset.alto{bottom:186px}
