@@ -1,6 +1,6 @@
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { esfera, cerebro, molecula, proteina, dna, pintar, Forma } from "./shapes";
+import { esfera, cerebro, cerebroReal, celula, molecula, proteina, dna, pintar, Forma } from "./shapes";
 import { NAME } from "./brand";
 
 gsap.registerPlugin(ScrollTrigger);
@@ -13,11 +13,34 @@ const ETAPAS = [
   { rot: "The question", t: "Ask the <span class='grad'>question</span>.", s: "Which molecule could fit this problem?" },
   { rot: "The answer", t: "Write the <span class='grad'>molecule</span>.", s: "Atom by atom, in your browser, with no server." },
   { rot: "Where it acts", t: "Find the <span class='grad'>target</span>.", s: "The lab shows the pocket where it could act." },
+  { rot: "Where it lands", t: "Reach the <span class='grad'>cell</span>.", s: "A target is a protein inside something alive." },
   { rot: "What holds it together", t: "Read the <span class='grad'>code</span>.", s: "From DNA to SMILES, a language a model can learn to read." },
 ];
 
-/** Fração de cada trecho de rolagem em que a forma fica parada, antes e depois do morph. */
-const PAUSA = .33;
+/** Legendas finas presas a uma partícula, uma por etapa. */
+const MARCAS: { txt: string; cor: number | null; alvo: [number, number, number] }[][] = [
+  [{ txt: "Chemical space", cor: null, alvo: [-1.0, .35, 0] },
+   { txt: "249k training molecules", cor: null, alvo: [.45, .95, 0] },
+   { txt: "SMILES vocabulary", cor: null, alvo: [.6, -.8, 0] }],
+  [{ txt: "Four layer transformer", cor: null, alvo: [-1.15, .15, 0] },
+   { txt: "819,328 parameters", cor: null, alvo: [.3, 1.0, 0] }],
+  [{ txt: "Aromatic ring", cor: null, alvo: [-1.25, -.1, 0] },
+   { txt: "Hinge binder", cor: null, alvo: [.05, .55, 0] },
+   { txt: "Solubilising tail", cor: null, alvo: [1.25, -.25, 0] }],
+  [{ txt: "Kinase domain", cor: null, alvo: [-.95, .55, 0] },
+   { txt: "Binding pocket", cor: null, alvo: [.85, -.6, 0] }],
+  [{ txt: "Nucleus", cor: 2, alvo: [-.26, .30, .1] },
+   { txt: "Mitochondrion", cor: 6, alvo: [-.78, .52, .2] },
+   { txt: "Membrane", cor: 0, alvo: [-1.3, -.45, 0] }],
+  [{ txt: "Base pairing", cor: null, alvo: [-.35, 1.25, 0] },
+   { txt: "Read as text", cor: null, alvo: [.35, -1.25, 0] }],
+];
+
+/** Fração de cada trecho em que a forma fica parada. */
+const PAUSA = .34;
+const RAIO = 118;      // alcance do mouse, em pixels
+const FORCA = 430;     // empurrão do mouse, em pixels por segundo
+const KMOLA = 46, CMOLA = 5.4;
 
 export function montarHero(raiz: HTMLElement): () => void {
   const leve = window.innerWidth < 760;
@@ -27,6 +50,7 @@ export function montarHero(raiz: HTMLElement): () => void {
     pintar(cerebro(N), .6),
     pintar(molecula(N, IMATINIBE), 0),
     pintar(proteina(N), 1.1),
+    celula(N),
     pintar(dna(N), 1.57),
   ];
   const S = formas.length;
@@ -86,50 +110,77 @@ export function montarHero(raiz: HTMLElement): () => void {
   window.addEventListener("resize", medir);
 
   const sem = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const fase = new Float32Array(N);
-  const tam = new Float32Array(N);
+  const fase = new Float32Array(N), tam = new Float32Array(N);
   for (let i = 0; i < N; i++) {
     fase[i] = Math.random() * 6.283;
     const u = Math.random();
-    tam[i] = u < .035 ? 1.9 + Math.random() * 1.5 : .55 + u * 1.05;
+    tam[i] = u < .035 ? 1.9 + Math.random() * 1.4 : .55 + u * 1.05;
   }
-  const sx = new Float32Array(N), sy = new Float32Array(N), cc = new Uint8Array(N), zz = new Float32Array(N);
+  const sx = new Float32Array(N), sy = new Float32Array(N), zz = new Float32Array(N), cc = new Uint8Array(N);
+  // deslocamento do espalhar no mouse, com mola de volta
+  const ox = new Float32Array(N), oy = new Float32Array(N), oz = new Float32Array(N);
+  const vx = new Float32Array(N), vy = new Float32Array(N), vz = new Float32Array(N);
 
-  // baldes por cor, para desenhar tudo com uma troca de cor por quadro
   const balde: Int32Array[] = [];
   for (let c = 0; c < 11; c++) balde.push(new Int32Array(N));
   const quant = new Int32Array(11);
 
-  // rede de ligações: pares fixos de partículas, calculados na forma de abertura
-  const base = formas[0];
-  const NH = leve ? 110 : 300;
+  // rede de ligações própria de cada estrutura
+  const NH = leve ? 130 : 360;
   const hubs: number[] = [];
   for (let i = 0; i < NH; i++) hubs.push(Math.floor(Math.random() * N));
-  const laco: number[] = [];
-  const vistos = new Set<number>();
-  for (let a = 0; a < NH; a++) {
-    const ia = hubs[a] * 3;
-    let d1 = 1e9, d2 = 1e9, j1 = -1, j2 = -1;
-    for (let b = 0; b < NH; b++) {
-      if (a === b) continue;
-      const ib = hubs[b] * 3;
-      const dx = base.p[ia] - base.p[ib], dy = base.p[ia + 1] - base.p[ib + 1], dz = base.p[ia + 2] - base.p[ib + 2];
-      const d = dx * dx + dy * dy + dz * dz;
-      if (d < d1) { d2 = d1; j2 = j1; d1 = d; j1 = hubs[b]; }
-      else if (d < d2) { d2 = d; j2 = hubs[b]; }
+  function tecer(f: Forma): Int32Array {
+    const par: number[] = [];
+    const visto = new Set<number>();
+    for (let a = 0; a < NH; a++) {
+      const ia = hubs[a] * 3;
+      let d1 = 1e9, d2 = 1e9, d3 = 1e9, j1 = -1, j2 = -1, j3 = -1;
+      for (let b = 0; b < NH; b++) {
+        if (a === b) continue;
+        const ib = hubs[b] * 3;
+        const dx = f.p[ia] - f.p[ib], dy = f.p[ia + 1] - f.p[ib + 1], dz = f.p[ia + 2] - f.p[ib + 2];
+        const d = dx * dx + dy * dy + dz * dz;
+        if (d < d1) { d3 = d2; j3 = j2; d2 = d1; j2 = j1; d1 = d; j1 = hubs[b]; }
+        else if (d < d2) { d3 = d2; j3 = j2; d2 = d; j2 = hubs[b]; }
+        else if (d < d3) { d3 = d; j3 = hubs[b]; }
+      }
+      for (const j of [j1, j2, j3]) {
+        if (j < 0) continue;
+        const lo = Math.min(hubs[a], j), hi = Math.max(hubs[a], j);
+        const ch = lo * 100000 + hi;
+        if (lo === hi || visto.has(ch)) continue;
+        visto.add(ch); par.push(lo, hi);
+      }
     }
-    for (const j of [j1, j2]) {
-      if (j < 0) continue;
-      const lo = Math.min(hubs[a], j), hi = Math.max(hubs[a], j);
-      const chave = lo * 100000 + hi;
-      if (lo === hi || vistos.has(chave)) continue;
-      vistos.add(chave);
-      laco.push(lo, hi);
-    }
+    return Int32Array.from(par);
   }
-  const NL = laco.length / 2;
+  let redes: Int32Array[] = formas.map(tecer);
 
-  let prog = 0, alvoProg = 0, scrollProg = 0, mx = 0, my = 0, tmx = 0, tmy = 0, etapaAtual = -1;
+  // cada legenda se prende à partícula certa daquela forma
+  function ancorar(f: Forma, cor: number | null, a: [number, number, number]): number {
+    let melhor = -1, md = 1e9;
+    for (let i = 0; i < N; i += 2) {
+      if (cor !== null && f.c[i] !== cor) continue;
+      const dx = f.p[i * 3] - a[0], dy = f.p[i * 3 + 1] - a[1], dz = f.p[i * 3 + 2] - a[2];
+      const d = dx * dx + dy * dy + dz * dz;
+      if (d < md) { md = d; melhor = i; }
+    }
+    return melhor < 0 ? 0 : melhor;
+  }
+  const ancoras: number[][] = MARCAS.map((lista, k) =>
+    lista.map(m => ancorar(formas[k], m.cor, m.alvo)));
+
+  // o cérebro de verdade entra assim que chega
+  cerebroReal(N).then(f => {
+    if (!f) return;
+    formas[1] = pintar(f, .62);
+    redes[1] = tecer(formas[1]);
+    ancoras[1] = MARCAS[1].map(m => ancorar(formas[1], m.cor, m.alvo));
+  });
+
+  let prog = 0, vel = 0, alvoProg = 0, scrollProg = 0;
+  let mx = 0, my = 0, tmx = 0, tmy = 0, etapaAtual = -1;
+  let pmx = -9999, pmy = -9999, mouseVivo = 0;
   let ocioso = false, ocioAlvo = 0, ocioDir = 1, ocioQuando = 0, ultimoScroll = performance.now();
 
   function texto(i: number): void {
@@ -139,10 +190,10 @@ export function montarHero(raiz: HTMLElement): () => void {
     const e = ETAPAS[i];
     gsap.killTweensOf([etapaEl, tituloEl, subEl]);
     gsap.to([etapaEl, tituloEl, subEl], {
-      opacity: 0, y: 10, duration: .18, ease: "power1.in",
+      opacity: 0, y: 10, duration: .16, ease: "power1.in",
       onComplete: () => {
         etapaEl.textContent = e.rot; tituloEl.innerHTML = e.t; subEl.textContent = e.s;
-        gsap.fromTo([etapaEl, tituloEl, subEl], { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: .55, stagger: .06, ease: "power3.out" });
+        gsap.fromTo([etapaEl, tituloEl, subEl], { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: .5, stagger: .05, ease: "power3.out" });
       },
     });
   }
@@ -158,24 +209,39 @@ export function montarHero(raiz: HTMLElement): () => void {
     },
   });
 
-  const onMove = (e: PointerEvent) => { tmx = e.clientX / W - .5; tmy = e.clientY / H - .5; };
+  const onMove = (e: PointerEvent) => {
+    tmx = e.clientX / W - .5; tmy = e.clientY / H - .5;
+    pmx = e.clientX; pmy = e.clientY; mouseVivo = performance.now();
+  };
+  const onOut = () => { pmx = -9999; pmy = -9999; };
   window.addEventListener("pointermove", onMove);
+  window.addEventListener("pointerleave", onOut);
 
-  // revelação das seções
+  // revelação e parallax das seções
   const revela: gsap.core.Tween[] = [];
   raiz.querySelectorAll(".corpo .lead, .corpo .passos div, .corpo .num div, .corpo .limite p, .corpo .btn").forEach(el => {
     revela.push(gsap.from(el, { opacity: 0, y: 28, duration: .8, ease: "power3.out", scrollTrigger: { trigger: el, start: "top 88%" } }));
   });
+  raiz.querySelectorAll(".corpo .sec").forEach(sec => {
+    const prof: [string, number][] = [[".tag", -70], [".lead", -34], [".passos", 26], [".num", 26], [".limite", 22]];
+    for (const [sel, dy] of prof) {
+      const el = sec.querySelector(sel);
+      if (!el) continue;
+      revela.push(gsap.fromTo(el, { y: -dy }, {
+        y: dy, ease: "none",
+        scrollTrigger: { trigger: sec, start: "top bottom", end: "bottom top", scrub: .6 },
+      }));
+    }
+  });
 
   let raf = 0, t0 = performance.now();
   function quadro(agora: number): void {
-    const dt = Math.min(.05, (agora - t0) / 1000); t0 = agora;
+    const dt = Math.min(.04, (agora - t0) / 1000); t0 = agora;
 
-    // sem rolagem e no topo, a figura troca de forma sozinha
-    const parado = agora - ultimoScroll > 4600;
+    const parado = agora - ultimoScroll > 4200;
     if (parado && scrollProg < .02 && !sem) {
       if (!ocioso) { ocioso = true; ocioAlvo = 0; ocioDir = 1; ocioQuando = agora; }
-      if (agora - ocioQuando > 3800) {
+      if (agora - ocioQuando > 3400) {
         ocioAlvo += ocioDir;
         if (ocioAlvo >= S - 1) { ocioAlvo = S - 1; ocioDir = -1; }
         else if (ocioAlvo <= 0) { ocioAlvo = 0; ocioDir = 1; }
@@ -186,36 +252,64 @@ export function montarHero(raiz: HTMLElement): () => void {
       alvoProg = scrollProg * (S - 1);
     }
 
-    const k = ocioso ? .33 : .0008;
-    prog += (alvoProg - prog) * (sem ? 1 : 1 - Math.pow(k, dt));
+    // mola: acelera, depois vai perdendo velocidade até parar
+    if (sem) { prog = alvoProg; vel = 0; }
+    else {
+      const K = ocioso ? 26 : 112, C = ocioso ? 10.6 : 21.6;
+      vel += ((alvoProg - prog) * K - vel * C) * dt;
+      prog += vel * dt;
+    }
     mx += (tmx - mx) * .05; my += (tmy - my) * .05;
 
     const s = Math.max(0, Math.min(S - 1, prog));
     const i = Math.min(S - 2, Math.floor(s));
-    // pausa: a forma fica parada no começo e no fim de cada trecho
     const bruto = s - i;
     const u = Math.max(0, Math.min(1, (bruto - PAUSA) / (1 - 2 * PAUSA)));
-    const e = u * u * (3 - 2 * u);
+    const e = u * u * u * (u * (u * 6 - 15) + 10);
     texto(Math.round(s));
 
     const A = formas[i], B = formas[i + 1];
     const t = agora / 1000;
-    const yaw = (sem ? .5 : Math.sin(t * .17) * .95 + .35) + mx * .8, pit = my * .5 - .1;
+    // giro preso perto da frente, no máximo cerca de 45 graus
+    const yaw = (-.26 + s * .105) + (sem ? 0 : Math.sin(t * .16) * .17) + mx * .30;
+    const pit = (sem ? 0 : Math.sin(t * .11) * .06) + my * .26 - .05;
     const cy_ = Math.cos(yaw), sy_ = Math.sin(yaw), cp = Math.cos(pit), sp = Math.sin(pit);
     const sc = Math.min(W, H) * (W < 760 ? .32 : .335);
     const cx0 = W * (W < 760 ? .5 : .665), cy0 = H * (W < 760 ? .32 : .42);
-    const amp = Math.sin(Math.PI * e) * .42;
+    const amp = Math.sin(Math.PI * e) * .40;
+    const temMouse = agora - mouseVivo < 2200 && pmx > -999;
+    const R2 = RAIO * RAIO, inv = 1 / sc;
+
     quant.fill(0);
+    let bx0 = 1e9, bx1 = -1e9;
     for (let q = 0; q < N; q++) {
       const q3 = q * 3;
-      let x = A.p[q3] + (B.p[q3] - A.p[q3]) * e;
-      let y = A.p[q3 + 1] + (B.p[q3 + 1] - A.p[q3 + 1]) * e;
-      let z = A.p[q3 + 2] + (B.p[q3 + 2] - A.p[q3 + 2]) * e;
+      // empurrão do mouse na posição que a partícula tinha no quadro anterior
+      if (temMouse) {
+        const ex = sx[q] - pmx, ey = sy[q] - pmy;
+        const d2 = ex * ex + ey * ey;
+        if (d2 < R2) {
+          const d = Math.sqrt(d2) || 1;
+          const g = (1 - d / RAIO) * FORCA * inv;
+          vx[q] += (ex / d * g) + (Math.random() - .5) * g * 1.7;
+          vy[q] += (-ey / d * g) + (Math.random() - .5) * g * 1.7;
+          vz[q] += (Math.random() - .5) * g * 2.1;
+        }
+      }
+      // mola de volta ao lugar certo
+      vx[q] += (-KMOLA * ox[q] - CMOLA * vx[q]) * dt;
+      vy[q] += (-KMOLA * oy[q] - CMOLA * vy[q]) * dt;
+      vz[q] += (-KMOLA * oz[q] - CMOLA * vz[q]) * dt;
+      ox[q] += vx[q] * dt; oy[q] += vy[q] * dt; oz[q] += vz[q] * dt;
+
+      let x = A.p[q3] + (B.p[q3] - A.p[q3]) * e + ox[q];
+      let y = A.p[q3 + 1] + (B.p[q3 + 1] - A.p[q3 + 1]) * e + oy[q];
+      let z = A.p[q3 + 2] + (B.p[q3 + 2] - A.p[q3 + 2]) * e + oz[q];
       if (!sem) {
         const ph = fase[q] + t * 1.1;
         const lat = .009 + amp;
-        const sp1 = Math.sin(ph), cp1 = Math.cos(ph * 1.3);
-        x += sp1 * lat; y += cp1 * lat; z += (sp1 * cp1) * lat;
+        const s1 = Math.sin(ph), c1 = Math.cos(ph * 1.3);
+        x += s1 * lat; y += c1 * lat; z += s1 * c1 * lat;
       }
       const x1 = x * cy_ + z * sy_, z1 = -x * sy_ + z * cy_;
       const y1 = y * cp - z1 * sp, z2 = y * sp + z1 * cp;
@@ -224,25 +318,29 @@ export function montarHero(raiz: HTMLElement): () => void {
       const c = e < .5 ? A.c[q] : B.c[q];
       cc[q] = c;
       balde[c][quant[c]++] = q;
+      if (sx[q] < bx0) bx0 = sx[q];
+      if (sx[q] > bx1) bx1 = sx[q];
     }
 
     ctx.clearRect(0, 0, W, H);
 
-    // ligações entre os pontos, mais fortes quando a forma está parada
-    if (NL) {
-      const forca = (1 - Math.sin(Math.PI * e)) * .72 + .28;
-      const lim = Math.min(W, H) * .3;
-      const corte = [lim * .34, lim * .64, lim];
-      ctx.lineWidth = .7;
-      // três faixas por comprimento, para a linha sumir aos poucos em vez de cortar seco
+    // ligações, as da estrutura que sai e as da que entra
+    const parada = 1 - Math.sin(Math.PI * e);
+    const lim = Math.min(W, H) * .3;
+    const corte = [lim * .34, lim * .64, lim];
+    ctx.lineWidth = .7;
+    for (const [rede, mist] of [[redes[i], 1 - e], [redes[i + 1], e]] as [Int32Array, number][]) {
+      const NL = rede.length / 2;
+      if (!NL || mist < .02) continue;
+      const forca = (parada * .72 + .28) * mist;
       for (let faixa = 0; faixa < 3; faixa++) {
         ctx.strokeStyle = CORES[2 + faixa * 3];
-        ctx.globalAlpha = (.34 - faixa * .1) * forca;
+        ctx.globalAlpha = (.36 - faixa * .1) * forca;
         const d0 = faixa ? corte[faixa - 1] * corte[faixa - 1] : 0;
         const d1 = corte[faixa] * corte[faixa];
         ctx.beginPath();
         for (let l = 0; l < NL; l++) {
-          const a = laco[l * 2], b = laco[l * 2 + 1];
+          const a = rede[l * 2], b = rede[l * 2 + 1];
           const dx = sx[a] - sx[b], dy = sy[a] - sy[b];
           const d = dx * dx + dy * dy;
           if (d < d0 || d >= d1) continue;
@@ -264,6 +362,43 @@ export function montarHero(raiz: HTMLElement): () => void {
         ctx.fillRect(sx[q], sy[q], r, r);
       }
     }
+
+    // legendas, só quando a forma está parada
+    const et = Math.round(s);
+    const perto = 1 - Math.min(1, Math.abs(s - et) * 3.2);
+    const opac = parada * perto;
+    if (opac > .04 && !leve) {
+      const lista = MARCAS[et], anc = ancoras[et];
+      ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.textBaseline = "middle";
+      const usados: number[] = [];
+      for (let k = 0; k < lista.length; k++) {
+        const q = anc[k];
+        const px = sx[q], py = sy[q];
+        if (py < 46 || py > H - 26) continue;
+        const lado = px > (bx0 + bx1) / 2 ? 1 : -1;
+        let fx = lado > 0 ? Math.min(bx1 + 26, W - 150) : Math.max(bx0 - 26, 150);
+        let fy = py - 16;
+        // não deixa duas legendas se encostarem
+        for (const u of usados) if (Math.abs(fy - u) < 20) fy = u + 22;
+        usados.push(fy);
+        ctx.globalAlpha = opac * .42;
+        ctx.strokeStyle = "#8a8f99";
+        ctx.lineWidth = .8;
+        ctx.beginPath();
+        ctx.moveTo(px + lado * 5, py);
+        ctx.lineTo(px + lado * 22, fy);
+        ctx.lineTo(fx, fy);
+        ctx.stroke();
+        ctx.beginPath(); ctx.arc(px, py, 3, 0, 6.2832); ctx.stroke();
+        ctx.globalAlpha = opac * .7;
+        ctx.fillStyle = "#c9ced8";
+        ctx.textAlign = lado > 0 ? "left" : "right";
+        ctx.fillText(lista[k].txt, fx + lado * 7, fy);
+      }
+      ctx.textAlign = "left";
+    }
+
     ctx.globalAlpha = 1;
     raf = requestAnimationFrame(quadro);
   }
@@ -273,6 +408,7 @@ export function montarHero(raiz: HTMLElement): () => void {
     cancelAnimationFrame(raf);
     window.removeEventListener("resize", medir);
     window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerleave", onOut);
     st.kill();
     revela.forEach(r => { r.scrollTrigger?.kill(); r.kill(); });
     gsap.killTweensOf([etapaEl, tituloEl, subEl]);

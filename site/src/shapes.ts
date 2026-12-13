@@ -120,19 +120,24 @@ export function molecula(n: number, smiles: string): Forma {
   const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
   const P = rot.map(q => [(q.x - cx) * esc, -(q.y - cy) * esc] as [number, number]);
   const cor = (el: string): number => el === "N" ? 2 : el === "O" ? 4 : el === "S" ? 3 : el === "C" ? 0 : 1;
+  // tira a molécula do plano, para ela ter volume quando gira
+  const torcao = (x: number, y: number): number =>
+    .30 * Math.sin(x * 1.15 + .4) + .17 * Math.sin(y * 1.9 - x * .8) + .09 * Math.sin(x * 3.1 + y * 2.2);
   for (let i = 0; i < n; i++) {
     if (R() < .64 && bonds.length) {
       const b = bonds[Math.floor(R() * bonds.length)];
       const t = R(), A = P[b.a], B = P[b.b];
       f.p[i * 3] = A[0] + (B[0] - A[0]) * t + gauss() * .0013;
       f.p[i * 3 + 1] = A[1] + (B[1] - A[1]) * t + gauss() * .0013;
-      f.p[i * 3 + 2] = gauss() * .004;
+      f.p[i * 3 + 2] = gauss() * .004
+        + torcao(A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t);
       f.c[i] = 0;
     } else {
       const k = Math.floor(R() * atoms.length), A = P[k], el = atoms[k].el;
       const r = (el === "C" ? .03 : .058) * Math.cbrt(R());
       const d = dirAleatoria();
-      f.p[i * 3] = A[0] + d[0] * r; f.p[i * 3 + 1] = A[1] + d[1] * r; f.p[i * 3 + 2] = d[2] * r;
+      f.p[i * 3] = A[0] + d[0] * r; f.p[i * 3 + 1] = A[1] + d[1] * r;
+      f.p[i * 3 + 2] = d[2] * r + torcao(A[0], A[1]);
       f.c[i] = cor(el);
     }
   }
@@ -211,6 +216,146 @@ export function pintar(f: Forma, giro: number): Forma {
     let t = .5 + u * .3 + z * .08 + (R() - .5) * .16;
     t = Math.max(0, Math.min(.999, t));
     f.c[i] = R() < .07 ? 10 : Math.floor(t * 10);
+  }
+  return f;
+}
+
+/** Cérebro amostrado de uma imagem anatômica, assado em tempo de build. */
+export async function cerebroReal(n: number): Promise<Forma | null> {
+  try {
+    const base = import.meta.env.BASE_URL || "/";
+    const [meta, txt] = await Promise.all([
+      fetch(base + "cerebro.json").then(r => r.json()),
+      fetch(base + "cerebro.b64.txt").then(r => r.text()),
+    ]);
+    const bin = atob(txt.trim());
+    const buf = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+    const q = new Int16Array(buf.buffer, 0, bin.length >> 1);
+    const M = meta.n as number, esc = meta.escala as number;
+    const f = nova(n);
+    for (let i = 0; i < n; i++) {
+      const k = (i % M) * 3;
+      f.p[i * 3] = q[k] / esc;
+      f.p[i * 3 + 1] = q[k + 1] / esc;
+      f.p[i * 3 + 2] = q[k + 2] / esc;
+    }
+    return f;
+  } catch {
+    return null;
+  }
+}
+
+/** Célula em 3D: membrana, citoplasma, núcleo com nucléolo, mitocôndrias, Golgi, retículo e vesículas. */
+export function celula(n: number): Forma {
+  const f = nova(n);
+  const NC: [number, number, number] = [.20, .07, .04];
+  const RN = .44;
+  const NO: [number, number, number] = [NC[0] - .13, NC[1] - .13, NC[2] + .07];
+  const longe = (c: number[]): number => Math.hypot(c[0] - NC[0], c[1] - NC[1], c[2] - NC[2]);
+
+  // mitocôndrias, cápsulas espalhadas no citoplasma
+  const NM = 17, mit: number[] = [];
+  for (let i = 0; i < NM; i++) {
+    let c: number[] = [0, 0, 0];
+    for (let k = 0; k < 40; k++) {
+      const d = dirAleatoria(), r = .58 + R() * .40;
+      c = [d[0] * r, d[1] * r, d[2] * r];
+      if (longe(c) > RN + .14) break;
+    }
+    const e = dirAleatoria();
+    mit.push(c[0], c[1], c[2], e[0], e[1], e[2], .10 + R() * .07);
+  }
+  // vesículas
+  const NV = 30, ves: number[] = [];
+  for (let i = 0; i < NV; i++) {
+    let c: number[] = [0, 0, 0];
+    for (let k = 0; k < 40; k++) {
+      const d = dirAleatoria(), r = .5 + R() * .5;
+      c = [d[0] * r, d[1] * r, d[2] * r];
+      if (longe(c) > RN + .1) break;
+    }
+    ves.push(c[0], c[1], c[2], .028 + R() * .032);
+  }
+  // retículo, tubos que serpenteiam ao redor do núcleo
+  const NT = 11, tubo: number[] = [];
+  for (let i = 0; i < NT; i++) {
+    const a0 = R() * 6.283, b0 = R() * 3.1416;
+    tubo.push(a0, b0, .54 + R() * .22, 2.4 + R() * 3.2, .8 + R() * 2.4);
+  }
+
+  for (let i = 0; i < n; i++) {
+    const q = R();
+    let x = 0, y = 0, z = 0, cor = 0;
+    if (q < .26) {                       // membrana
+      const d = dirAleatoria();
+      const r = 1.10 * (1 + .035 * Math.sin(5 * d[0] + 3 * d[1]) * Math.sin(4 * d[2] - 2 * d[1])) + gauss() * .012;
+      x = d[0] * r; y = d[1] * r; z = d[2] * r;
+      cor = R() < .12 ? 1 : 0;
+    } else if (q < .38) {                // citoplasma
+      let c: number[] = [0, 0, 0];
+      for (let k = 0; k < 20; k++) {
+        const d = dirAleatoria(), r = Math.cbrt(R()) * 1.05;
+        c = [d[0] * r, d[1] * r, d[2] * r];
+        if (longe(c) > RN + .04) break;
+      }
+      x = c[0]; y = c[1]; z = c[2]; cor = 0;
+    } else if (q < .54) {                // envoltório do núcleo
+      const d = dirAleatoria();
+      const r = RN * (1 + .03 * Math.sin(7 * d[1] + 2 * d[2])) + gauss() * .008;
+      x = NC[0] + d[0] * r; y = NC[1] + d[1] * r; z = NC[2] + d[2] * r;
+      cor = 2;
+    } else if (q < .64) {                // cromatina dentro do núcleo
+      const d = dirAleatoria(), r = Math.cbrt(R()) * RN * .9;
+      const w = .055 * Math.sin(9 * d[0] + 4 * d[1]);
+      x = NC[0] + d[0] * (r + w); y = NC[1] + d[1] * (r + w); z = NC[2] + d[2] * (r + w);
+      cor = R() < .4 ? 3 : 2;
+    } else if (q < .72) {                // nucléolo
+      const d = dirAleatoria(), r = Math.cbrt(R()) * .145;
+      x = NO[0] + d[0] * r; y = NO[1] + d[1] * r; z = NO[2] + d[2] * r;
+      cor = 5;
+    } else if (q < .85) {                // mitocôndrias com cristas
+      const k = Math.floor(R() * NM) * 7;
+      const cxx = mit[k], cyy = mit[k + 1], czz = mit[k + 2];
+      const ex = mit[k + 3], ey = mit[k + 4], ez = mit[k + 5], L = mit[k + 6];
+      let ux = -ey, uy = ex, uz = 0;
+      const un = Math.hypot(ux, uy, uz) || 1; ux /= un; uy /= un; uz /= un;
+      const vx2 = ey * uz - ez * uy, vy2 = ez * ux - ex * uz, vz2 = ex * uy - ey * ux;
+      const tt = (R() * 2 - 1);
+      const raio = .042 * Math.sqrt(Math.max(0, 1 - tt * tt * .82));
+      const crista = R() < .45 ? .55 : 1;
+      const ang = R() * 6.283;
+      const rr = raio * crista * (R() < .5 ? 1 : Math.cbrt(R()));
+      x = cxx + ex * tt * L + (Math.cos(ang) * ux + Math.sin(ang) * vx2) * rr;
+      y = cyy + ey * tt * L + (Math.cos(ang) * uy + Math.sin(ang) * vy2) * rr;
+      z = czz + ez * tt * L + (Math.cos(ang) * uz + Math.sin(ang) * vz2) * rr;
+      cor = 6;
+    } else if (q < .91) {                // complexo de Golgi, folhas empilhadas
+      const k = Math.floor(R() * 5);
+      const a = -.9 + R() * 1.9;
+      const rr = .30 + k * .038;
+      const bx = -.07, by = -.34, bz = .12;
+      x = bx + Math.cos(a) * rr;
+      y = by + Math.sin(a) * rr * .42 + k * .012;
+      z = bz + (R() - .5) * .14;
+      cor = 8;
+    } else if (q < .97) {                // retículo
+      const k = Math.floor(R() * NT) * 5;
+      const t = R() * 6.283;
+      const a = tubo[k] + t, b = tubo[k + 1] + Math.sin(t * tubo[k + 3]) * .5;
+      const r = tubo[k + 2] + Math.sin(t * tubo[k + 4]) * .07;
+      x = Math.cos(a) * Math.sin(b) * r + NC[0] * .5;
+      y = Math.cos(b) * r + NC[1] * .5;
+      z = Math.sin(a) * Math.sin(b) * r + NC[2] * .5;
+      cor = 4;
+    } else {                             // vesículas
+      const k = Math.floor(R() * NV) * 4;
+      const d = dirAleatoria(), r = Math.cbrt(R()) * ves[k + 3];
+      x = ves[k] + d[0] * r; y = ves[k + 1] + d[1] * r; z = ves[k + 2] + d[2] * r;
+      cor = 9;
+    }
+    f.p[i * 3] = x * 1.12; f.p[i * 3 + 1] = y * 1.12; f.p[i * 3 + 2] = z * 1.12;
+    f.c[i] = cor;
   }
   return f;
 }
