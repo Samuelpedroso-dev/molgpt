@@ -1,11 +1,20 @@
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { esfera, cerebro, cerebroReal, celula, molecula, proteina, dna, pintar, Forma } from "./shapes";
+import { ruido, esfera, cerebro, cerebroReal, celula, molecula, proteina, dna, pintar, Forma } from "./shapes";
 import { NAME } from "./brand";
 
 gsap.registerPlugin(ScrollTrigger);
 
-const IMATINIBE = "Cc1ccc(NC(=O)c2ccc(CN3CCN(C)CC3)cc2)cc1Nc1nccc(-c2cccnc2)n1";
+// três inibidores de quinase de verdade, uma variação para cada
+const MOLECULAS = [
+  "Cc1ccc(NC(=O)c2ccc(CN3CCN(C)CC3)cc2)cc1Nc1nccc(-c2cccnc2)n1",
+  "COc1cc2ncnc(Nc3ccc(F)c(Cl)c3)c2cc1OCCCN1CCOCC1",
+  "C#Cc1cccc(Nc2ncnc3cc(OCCOC)c(OCCOC)cc23)c1",
+];
+const VARIANTES = 3;
+const DUR = 3.0, FASE = .45;   // ida ao ruído e volta, em segundos
+const ESPERA = 10000;          // tempo entre uma troca e a próxima
+const CICLO = 2.6;             // cada legenda aparece, segura e some
 const CORES = ["#2ee6d6", "#34c8f0", "#4da3ff", "#7b8bff", "#9b7bff", "#c46bff", "#ff6bd6", "#ff7f9a", "#ff8f6a", "#ffb35b", "#f4f4f2"];
 
 const ETAPAS = [
@@ -45,14 +54,15 @@ const KMOLA = 46, CMOLA = 5.4;
 export function montarHero(raiz: HTMLElement): () => void {
   const leve = window.innerWidth < 760;
   const N = leve ? 9000 : 22000;
-  const formas: Forma[] = [
-    pintar(esfera(N), .25),
-    pintar(cerebro(N), .6),
-    pintar(molecula(N, IMATINIBE), 0),
-    pintar(proteina(N), 1.1),
-    celula(N),
-    pintar(dna(N), 1.57),
+  const fabrica: ((k: number) => Forma)[] = [
+    () => pintar(esfera(N), .25),
+    () => pintar(cerebro(N), .6),
+    (k: number) => pintar(molecula(N, MOLECULAS[k % MOLECULAS.length]), 0),
+    () => pintar(proteina(N), 1.1),
+    () => celula(N),
+    () => pintar(dna(N), 1.57),
   ];
+  const formas: Forma[] = fabrica.map((f, k) => f(k));
   const S = formas.length;
 
   raiz.innerHTML = `
@@ -156,6 +166,43 @@ export function montarHero(raiz: HTMLElement): () => void {
   }
   let redes: Int32Array[] = formas.map(tecer);
 
+  // nuvem de ruído por onde a forma passa ao trocar de variação
+  const RUIDO = ruido(N);
+  for (let i = 0; i < N; i++) {
+    RUIDO.p[i * 3] *= .33; RUIDO.p[i * 3 + 1] *= .56; RUIDO.p[i * 3 + 2] *= .50;
+  }
+
+  // variações guardadas de cada família, construídas sem travar a abertura
+  const variantes: Forma[][] = formas.map(f => [f]);
+  interface Troca { a: Forma; b: Forma | null; t: number; idx: number }
+  const estado: Troca[] = formas.map(f => ({ a: f, b: null, t: -1, idx: 0 }));
+  let fila: number[] = [];
+  for (let k = 1; k < VARIANTES; k++) for (let e = 0; e < formas.length; e++) fila.push(e);
+  let tarefa = 0;
+  function moer(): void {
+    if (tarefa >= fila.length) return;
+    const e = fila[tarefa++];
+    if (e === 1) {
+      // o cérebro varia deformando a nuvem de verdade, não sorteando outro
+      const base = variantes[1][0];
+      const sem2 = variantes[1].length * 2.3;
+      const g: Forma = { p: new Float32Array(base.p.length), c: Uint8Array.from(base.c) };
+      for (let i = 0; i < N; i++) {
+        const x = base.p[i * 3], y = base.p[i * 3 + 1], z = base.p[i * 3 + 2];
+        const d = .06 * Math.sin(x * 3.1 + sem2) * Math.sin(y * 2.7 - sem2)
+          + .032 * Math.sin(y * 5.3 + z * 2.1 + sem2 * 2);
+        g.p[i * 3] = x * (1 + d) + .025 * Math.sin(y * 4 + sem2);
+        g.p[i * 3 + 1] = y * (1 + d * .8);
+        g.p[i * 3 + 2] = z * (1 + d * 1.25);
+      }
+      variantes[1].push(g);
+    } else {
+      variantes[e].push(fabrica[e](variantes[e].length));
+    }
+    setTimeout(moer, 90);
+  }
+  setTimeout(moer, 700);
+
   // cada legenda se prende à partícula certa daquela forma
   function ancorar(f: Forma, cor: number | null, a: [number, number, number]): number {
     let melhor = -1, md = 1e9;
@@ -173,15 +220,35 @@ export function montarHero(raiz: HTMLElement): () => void {
   // o cérebro de verdade entra assim que chega
   cerebroReal(N).then(f => {
     if (!f) return;
-    formas[1] = pintar(f, .62);
-    redes[1] = tecer(formas[1]);
-    ancoras[1] = MARCAS[1].map(m => ancorar(formas[1], m.cor, m.alvo));
+    const b = pintar(f, .62);
+    variantes[1] = [b];
+    estado[1] = { a: b, b: null, t: -1, idx: 0 };
+    formas[1] = b;
+    redes[1] = tecer(b);
+    ancoras[1] = MARCAS[1].map(m => ancorar(b, m.cor, m.alvo));
   });
 
   let prog = 0, vel = 0, alvoProg = 0, scrollProg = 0;
   let mx = 0, my = 0, tmx = 0, tmy = 0, etapaAtual = -1;
   let pmx = -9999, pmy = -9999, mouseVivo = 0;
-  let ocioso = false, ocioAlvo = 0, ocioDir = 1, ocioQuando = 0, ultimoScroll = performance.now();
+  let ultimoScroll = performance.now(), ultimaTroca = performance.now();
+
+  function trocar(k: number): void {
+    const lista = variantes[k];
+    if (lista.length < 2) return;
+    const st = estado[k];
+    if (st.t >= 0) return;
+    st.idx = (st.idx + 1) % lista.length;
+    st.b = lista[st.idx];
+    st.t = 0;
+  }
+  const suave = (u: number): number => u * u * u * (u * (u * 6 - 15) + 10);
+  function pesos(st: Troca): [number, number, number] {
+    if (st.t < 0) return [1, 0, 0];
+    if (st.t < FASE) { const w = suave(st.t / FASE); return [1 - w, w, 0]; }
+    const w = suave((st.t - FASE) / (1 - FASE)); return [0, 1 - w, w];
+  }
+  const quieto = (st: Troca): number => st.t < 0 ? 1 : 1 - Math.sin(Math.PI * st.t);
 
   function texto(i: number): void {
     if (i === etapaAtual) return;
@@ -204,7 +271,6 @@ export function montarHero(raiz: HTMLElement): () => void {
     onUpdate: self => {
       scrollProg = self.progress;
       ultimoScroll = performance.now();
-      ocioso = false;
       rolarEl.classList.toggle("sumiu", self.progress > .01);
     },
   });
@@ -238,27 +304,31 @@ export function montarHero(raiz: HTMLElement): () => void {
   function quadro(agora: number): void {
     const dt = Math.min(.04, (agora - t0) / 1000); t0 = agora;
 
-    const parado = agora - ultimoScroll > 4200;
-    if (parado && scrollProg < .02 && !sem) {
-      if (!ocioso) { ocioso = true; ocioAlvo = 0; ocioDir = 1; ocioQuando = agora; }
-      if (agora - ocioQuando > 3400) {
-        ocioAlvo += ocioDir;
-        if (ocioAlvo >= S - 1) { ocioAlvo = S - 1; ocioDir = -1; }
-        else if (ocioAlvo <= 0) { ocioAlvo = 0; ocioDir = 1; }
-        ocioQuando = agora;
-      }
-      alvoProg = ocioAlvo;
-    } else {
-      alvoProg = scrollProg * (S - 1);
-    }
+    alvoProg = scrollProg * (S - 1);
 
-    // mola: acelera, depois vai perdendo velocidade até parar
+    // mola: acelera, desacelera e para
     if (sem) { prog = alvoProg; vel = 0; }
     else {
-      const K = ocioso ? 26 : 112, C = ocioso ? 10.6 : 21.6;
-      vel += ((alvoProg - prog) * K - vel * C) * dt;
+      vel += ((alvoProg - prog) * 112 - vel * 21.6) * dt;
       prog += vel * dt;
     }
+
+    // de tempos em tempos a forma vira ruído e remonta noutra variação da mesma família
+    const etapaViva = Math.round(Math.max(0, Math.min(S - 1, prog)));
+    if (!sem && agora - ultimoScroll > 2200 && agora - ultimaTroca > ESPERA) {
+      trocar(etapaViva); ultimaTroca = agora;
+    }
+    for (let k = 0; k < S; k++) {
+      const st = estado[k];
+      if (st.t < 0) continue;
+      st.t += dt / DUR;
+      if (st.t >= 1) {
+        st.t = -1; st.a = st.b!; st.b = null;
+        formas[k] = st.a; redes[k] = tecer(st.a);
+        ancoras[k] = MARCAS[k].map(m => ancorar(st.a, m.cor, m.alvo));
+      }
+    }
+
     mx += (tmx - mx) * .05; my += (tmy - my) * .05;
 
     const s = Math.max(0, Math.min(S - 1, prog));
@@ -268,7 +338,10 @@ export function montarHero(raiz: HTMLElement): () => void {
     const e = u * u * u * (u * (u * 6 - 15) + 10);
     texto(Math.round(s));
 
-    const A = formas[i], B = formas[i + 1];
+    const stA = estado[i], stB = estado[i + 1];
+    const [wa0, wr0, wb0] = pesos(stA), [wa1, wr1, wb1] = pesos(stB);
+    const A0 = stA.a, A1 = stA.b ?? stA.a, B0 = stB.a, B1 = stB.b ?? stB.a;
+    const corA = stA.t >= FASE ? A1 : A0, corB = stB.t >= FASE ? B1 : B0;
     const t = agora / 1000;
     // giro preso perto da frente, no máximo cerca de 45 graus
     const yaw = (-.26 + s * .105) + (sem ? 0 : Math.sin(t * .16) * .17) + mx * .30;
@@ -302,9 +375,15 @@ export function montarHero(raiz: HTMLElement): () => void {
       vz[q] += (-KMOLA * oz[q] - CMOLA * vz[q]) * dt;
       ox[q] += vx[q] * dt; oy[q] += vy[q] * dt; oz[q] += vz[q] * dt;
 
-      let x = A.p[q3] + (B.p[q3] - A.p[q3]) * e + ox[q];
-      let y = A.p[q3 + 1] + (B.p[q3 + 1] - A.p[q3 + 1]) * e + oy[q];
-      let z = A.p[q3 + 2] + (B.p[q3 + 2] - A.p[q3 + 2]) * e + oz[q];
+      const ax = wa0 * A0.p[q3] + wr0 * RUIDO.p[q3] + wb0 * A1.p[q3];
+      const ay = wa0 * A0.p[q3 + 1] + wr0 * RUIDO.p[q3 + 1] + wb0 * A1.p[q3 + 1];
+      const az = wa0 * A0.p[q3 + 2] + wr0 * RUIDO.p[q3 + 2] + wb0 * A1.p[q3 + 2];
+      const bx2 = wa1 * B0.p[q3] + wr1 * RUIDO.p[q3] + wb1 * B1.p[q3];
+      const by2 = wa1 * B0.p[q3 + 1] + wr1 * RUIDO.p[q3 + 1] + wb1 * B1.p[q3 + 1];
+      const bz2 = wa1 * B0.p[q3 + 2] + wr1 * RUIDO.p[q3 + 2] + wb1 * B1.p[q3 + 2];
+      let x = ax + (bx2 - ax) * e + ox[q];
+      let y = ay + (by2 - ay) * e + oy[q];
+      let z = az + (bz2 - az) * e + oz[q];
       if (!sem) {
         const ph = fase[q] + t * 1.1;
         const lat = .009 + amp;
@@ -315,7 +394,7 @@ export function montarHero(raiz: HTMLElement): () => void {
       const y1 = y * cp - z1 * sp, z2 = y * sp + z1 * cp;
       const pers = 3.4 / (3.4 + z2);
       sx[q] = cx0 + x1 * pers * sc; sy[q] = cy0 - y1 * pers * sc; zz[q] = pers;
-      const c = e < .5 ? A.c[q] : B.c[q];
+      const c = e < .5 ? corA.c[q] : corB.c[q];
       cc[q] = c;
       balde[c][quant[c]++] = q;
       if (sx[q] < bx0) bx0 = sx[q];
@@ -329,7 +408,7 @@ export function montarHero(raiz: HTMLElement): () => void {
     const lim = Math.min(W, H) * .3;
     const corte = [lim * .34, lim * .64, lim];
     ctx.lineWidth = .7;
-    for (const [rede, mist] of [[redes[i], 1 - e], [redes[i + 1], e]] as [Int32Array, number][]) {
+    for (const [rede, mist] of [[redes[i], (1 - e) * quieto(stA)], [redes[i + 1], e * quieto(stB)]] as [Int32Array, number][]) {
       const NL = rede.length / 2;
       if (!NL || mist < .02) continue;
       const forca = (parada * .72 + .28) * mist;
@@ -366,23 +445,27 @@ export function montarHero(raiz: HTMLElement): () => void {
     // legendas, só quando a forma está parada
     const et = Math.round(s);
     const perto = 1 - Math.min(1, Math.abs(s - et) * 3.2);
-    const opac = parada * perto;
+    const opac = parada * perto * Math.min(quieto(stA), quieto(stB));
     if (opac > .04 && !leve) {
       const lista = MARCAS[et], anc = ancoras[et];
       ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
       ctx.textBaseline = "middle";
-      const usados: number[] = [];
-      for (let k = 0; k < lista.length; k++) {
-        const q = anc[k];
-        const px = sx[q], py = sy[q];
-        if (py < 46 || py > H - 26) continue;
-        const lado = px > (bx0 + bx1) / 2 ? 1 : -1;
-        let fx = lado > 0 ? Math.min(bx1 + 26, W - 150) : Math.max(bx0 - 26, 150);
-        let fy = py - 16;
-        // não deixa duas legendas se encostarem
-        for (const u of usados) if (Math.abs(fy - u) < 20) fy = u + 22;
-        usados.push(fy);
-        ctx.globalAlpha = opac * .42;
+      const giro2 = agora / 1000 / CICLO;
+      const k = Math.floor(giro2) % lista.length;
+      const u2 = giro2 % 1;
+      const fade = Math.max(0, Math.min(1, Math.min(u2 / .14, (1 - u2) / .14)));
+      const q = anc[k];
+      const px = sx[q], py = sy[q];
+      if (fade > .02 && py > 46 && py < H - 26) {
+        const larg = ctx.measureText(lista[k].txt).width;
+        const margem = larg + 46;
+        let lado = px > (bx0 + bx1) / 2 ? 1 : -1;
+        if (lado > 0 && bx1 + margem > W - 14) lado = -1;
+        const fx = lado > 0
+          ? Math.min(bx1 + 26, W - 14 - larg - 8)
+          : Math.max(bx0 - 26, 14 + larg + 8);
+        const fy = py - 16;
+        ctx.globalAlpha = opac * fade * .42;
         ctx.strokeStyle = "#8a8f99";
         ctx.lineWidth = .8;
         ctx.beginPath();
@@ -391,7 +474,7 @@ export function montarHero(raiz: HTMLElement): () => void {
         ctx.lineTo(fx, fy);
         ctx.stroke();
         ctx.beginPath(); ctx.arc(px, py, 3, 0, 6.2832); ctx.stroke();
-        ctx.globalAlpha = opac * .7;
+        ctx.globalAlpha = opac * fade * .72;
         ctx.fillStyle = "#c9ced8";
         ctx.textAlign = lado > 0 ? "left" : "right";
         ctx.fillText(lista[k].txt, fx + lado * 7, fy);
