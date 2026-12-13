@@ -14,7 +14,8 @@ const MOLECULAS = [
 const VARIANTES = 3;
 const DUR = 3.0, FASE = .45;   // ida ao ruído e volta, em segundos
 const ESPERA = 10000;          // tempo entre uma troca e a próxima
-const CICLO = 2.6;             // cada legenda aparece, segura e some
+const VIAGEM = .85;            // a linha longa leva isso para alcançar o ponto
+const PARADO = 2.0;            // e fica conectada isso, com o texto
 const CORES = ["#2ee6d6", "#34c8f0", "#4da3ff", "#7b8bff", "#9b7bff", "#c46bff", "#ff6bd6", "#ff7f9a", "#ff8f6a", "#ffb35b", "#f4f4f2"];
 
 const ETAPAS = [
@@ -121,8 +122,11 @@ export function montarHero(raiz: HTMLElement): () => void {
 
   const sem = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const fase = new Float32Array(N), tam = new Float32Array(N);
+  const faseB = new Float32Array(N), ritmo = new Float32Array(N), bri = new Float32Array(N);
   for (let i = 0; i < N; i++) {
     fase[i] = Math.random() * 6.283;
+    faseB[i] = Math.random() * 6.283;
+    ritmo[i] = 1.1 + Math.random() * 2.6;
     const u = Math.random();
     tam[i] = u < .035 ? 1.9 + Math.random() * 1.4 : .55 + u * 1.05;
   }
@@ -232,6 +236,13 @@ export function montarHero(raiz: HTMLElement): () => void {
   let mx = 0, my = 0, tmx = 0, tmy = 0, etapaAtual = -1;
   let pmx = -9999, pmy = -9999, mouseVivo = 0;
   let ultimoScroll = performance.now(), ultimaTroca = performance.now();
+
+  // duas sondas: disparam uma linha longa, prendem num ponto, mostram o texto e saem
+  interface Sonda { de: number; para: number; t: number; preso: boolean; espera: number; txt: number; cor: number }
+  const SONDAS: Sonda[] = [
+    { de: 0, para: 0, t: 1, preso: true, espera: PARADO, txt: 0, cor: 0 },
+    { de: 0, para: 0, t: 1, preso: true, espera: PARADO * 1.7, txt: 1, cor: 9 },
+  ];
 
   function trocar(k: number): void {
     const lista = variantes[k];
@@ -385,8 +396,8 @@ export function montarHero(raiz: HTMLElement): () => void {
       let y = ay + (by2 - ay) * e + oy[q];
       let z = az + (bz2 - az) * e + oz[q];
       if (!sem) {
-        const ph = fase[q] + t * 1.1;
-        const lat = .009 + amp;
+        const ph = fase[q] + t * 2.4;
+        const lat = .015 + amp;
         const s1 = Math.sin(ph), c1 = Math.cos(ph * 1.3);
         x += s1 * lat; y += c1 * lat; z += s1 * c1 * lat;
       }
@@ -394,6 +405,7 @@ export function montarHero(raiz: HTMLElement): () => void {
       const y1 = y * cp - z1 * sp, z2 = y * sp + z1 * cp;
       const pers = 3.4 / (3.4 + z2);
       sx[q] = cx0 + x1 * pers * sc; sy[q] = cy0 - y1 * pers * sc; zz[q] = pers;
+      bri[q] = .52 + .48 * Math.sin(faseB[q] + t * ritmo[q]);
       const c = e < .5 ? corA.c[q] : corB.c[q];
       cc[q] = c;
       balde[c][quant[c]++] = q;
@@ -436,48 +448,72 @@ export function montarHero(raiz: HTMLElement): () => void {
       for (let n = 0; n < m; n++) {
         const q = lista[n];
         const z = zz[q];
-        ctx.globalAlpha = Math.max(.1, Math.min(1, z * z * .9));
+        ctx.globalAlpha = Math.max(.07, Math.min(1, z * z * .95 * (.42 + .72 * bri[q])));
         const r = tam[q] * z;
         ctx.fillRect(sx[q], sy[q], r, r);
       }
     }
 
-    // legendas, só quando a forma está parada
+    // sondas: linha longa que prende num ponto, mostra o texto e parte para outro
     const et = Math.round(s);
     const perto = 1 - Math.min(1, Math.abs(s - et) * 3.2);
-    const opac = parada * perto * Math.min(quieto(stA), quieto(stB));
-    if (opac > .04 && !leve) {
-      const lista = MARCAS[et], anc = ancoras[et];
+    const viva = parada * perto * Math.min(quieto(stA), quieto(stB));
+    const lista = MARCAS[et];
+    function novoAlvo(atual: number): number {
+      let melhor = hubs[(Math.random() * NH) | 0], md = -1;
+      for (let k = 0; k < 7; k++) {
+        const c = hubs[(Math.random() * NH) | 0];
+        const dx = sx[c] - sx[atual], dy = sy[c] - sy[atual];
+        const d = dx * dx + dy * dy;
+        if (d > md) { md = d; melhor = c; }
+      }
+      return melhor;
+    }
+    if (!leve) {
       ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
       ctx.textBaseline = "middle";
-      const giro2 = agora / 1000 / CICLO;
-      const k = Math.floor(giro2) % lista.length;
-      const u2 = giro2 % 1;
-      const fade = Math.max(0, Math.min(1, Math.min(u2 / .14, (1 - u2) / .14)));
-      const q = anc[k];
-      const px = sx[q], py = sy[q];
-      if (fade > .02 && py > 46 && py < H - 26) {
-        const larg = ctx.measureText(lista[k].txt).width;
-        const margem = larg + 46;
+      for (let n = 0; n < SONDAS.length; n++) {
+        const so = SONDAS[n];
+        if (!so.para) { so.de = hubs[(n * 37) % NH]; so.para = novoAlvo(so.de); }
+        if (so.preso) {
+          so.espera -= dt;
+          if (so.espera <= 0) {
+            so.de = so.para; so.para = novoAlvo(so.de);
+            so.t = 0; so.preso = false;
+            so.txt = lista.length ? (so.txt + SONDAS.length) % lista.length : 0;
+          }
+        } else {
+          so.t += dt / VIAGEM;
+          if (so.t >= 1) { so.t = 1; so.preso = true; so.espera = PARADO; }
+        }
+        if (viva < .05) continue;
+        const ax = sx[so.de], ay = sy[so.de];
+        const u = so.preso ? 1 : suave(so.t);
+        const px = ax + (sx[so.para] - ax) * u, py = ay + (sy[so.para] - ay) * u;
+        ctx.strokeStyle = CORES[so.cor];
+        ctx.lineWidth = 1;
+        ctx.globalAlpha = viva * (so.preso ? .62 : .82);
+        ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(px, py); ctx.stroke();
+        ctx.globalAlpha = viva * .85;
+        ctx.beginPath(); ctx.arc(px, py, so.preso ? 3.6 : 2.2, 0, 6.2832); ctx.stroke();
+        if (!so.preso || !lista.length) continue;
+        const fade = Math.max(0, Math.min(1, Math.min(so.espera / .35, (PARADO - so.espera) / .35)));
+        if (fade < .03 || py < 46 || py > H - 26) continue;
+        const txt = lista[so.txt].txt;
+        const larg = ctx.measureText(txt).width;
         let lado = px > (bx0 + bx1) / 2 ? 1 : -1;
-        if (lado > 0 && bx1 + margem > W - 14) lado = -1;
-        const fx = lado > 0
-          ? Math.min(bx1 + 26, W - 14 - larg - 8)
-          : Math.max(bx0 - 26, 14 + larg + 8);
+        if (lado > 0 && bx1 + larg + 46 > W - 14) lado = -1;
+        const fx = lado > 0 ? Math.min(bx1 + 26, W - 22 - larg) : Math.max(bx0 - 26, 22 + larg);
         const fy = py - 16;
-        ctx.globalAlpha = opac * fade * .42;
-        ctx.strokeStyle = "#8a8f99";
-        ctx.lineWidth = .8;
+        ctx.globalAlpha = viva * fade * .45;
+        ctx.strokeStyle = "#8a8f99"; ctx.lineWidth = .8;
         ctx.beginPath();
-        ctx.moveTo(px + lado * 5, py);
-        ctx.lineTo(px + lado * 22, fy);
-        ctx.lineTo(fx, fy);
+        ctx.moveTo(px + lado * 6, py); ctx.lineTo(px + lado * 22, fy); ctx.lineTo(fx, fy);
         ctx.stroke();
-        ctx.beginPath(); ctx.arc(px, py, 3, 0, 6.2832); ctx.stroke();
-        ctx.globalAlpha = opac * fade * .72;
+        ctx.globalAlpha = viva * fade * .78;
         ctx.fillStyle = "#c9ced8";
         ctx.textAlign = lado > 0 ? "left" : "right";
-        ctx.fillText(lista[k].txt, fx + lado * 7, fy);
+        ctx.fillText(txt, fx + lado * 7, fy);
       }
       ctx.textAlign = "left";
     }
