@@ -17,11 +17,12 @@ const FAMILIAS: [string, RegExp][] = [
   ["CK1", /^(CSNK1|CK1|TTBK|VRK)/i],
   ["atypical", /^(MTOR|FRAP|PI(3|4)K|PIK3|ATM|ATR|DNAPK|PRKDC|SMG1|TRRAP|ABC1|ADCK|RIO|BCKDK|PDK[0-9]|TAF|CHUK|IKB|IKK)/i],
 ];
-function familia(nome: string): string {
+export function familiaDe(nome: string): string {
   const base = nome.replace(/\(.*$/, "").replace(/[-,].*$/, "").trim();
   for (const [f, re] of FAMILIAS) if (re.test(base)) return f;
   return "other";
 }
+const familia = familiaDe;
 
 function catmull(ps: Pos[], n: number): Pos[] {
   const ext = [ps[0], ...ps, ps[ps.length - 1]];

@@ -157,3 +157,4 @@ input[type=range]{accent-color:#fff}
 #rag .achado .nm{font-size:13px;color:var(--fg);text-transform:capitalize;line-height:1.3}
 #rag .achado .fs{font:10px var(--mono);color:var(--mut);letter-spacing:.04em;text-transform:uppercase}
 #rag .achado .med{grid-column:2;font:10px var(--mono);color:#7cc4ff;margin-top:3px}
+.viz canvas.consola{position:absolute;inset:0;width:100%;height:100%}

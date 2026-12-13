@@ -7,7 +7,9 @@ import { digital } from "./engine/digital.js";
 import { buscarEstrutura, poseIlustrativa, Estrutura } from "./structure";
 import { Visor } from "./viewer";
 import { NAME } from "./brand";
-import { Vias, MolVia, RealVia } from "./vias";
+import { Vias, MolVia, RealVia, familiaDe } from "./vias";
+import { cenaConsola, MolEvento } from "./consola";
+import type { Scene } from "./kit/types.ts";
 import { parecidas, alvoDe, atividades, linkMol, rotuloFase, Achado, Atividade } from "./rag";
 
 interface Alvo { davis: string; pdb: string; lig: string; nome: string }
@@ -150,12 +152,13 @@ export function montarBancada(raiz: HTMLElement): () => void {
       <div class="viz">
         <canvas class="visor" id="visor" aria-label="3D protein structure"></canvas>
         <canvas class="visor vias" id="vias" aria-label="Pathways between molecules and real compounds" hidden></canvas>
-        <div class="abas"><button class="aba on" id="ab-est">Structure</button><button class="aba" id="ab-vias">Pathways</button></div>
+        <canvas class="visor consola" id="consola" aria-label="Session console" hidden></canvas>
+        <div class="abas"><button class="aba on" id="ab-est">Structure</button><button class="aba" id="ab-vias">Pathways</button><button class="aba" id="ab-cons">Console</button></div>
         <div class="selo"><b id="s-nome">Choose a target</b><span id="s-sub"></span></div>
         <div class="controles"><button class="btn suave" id="b-bolso" disabled>Go to pocket</button><button class="btn suave" id="b-tudo" disabled>Show all</button></div>
         <p class="avisoviz" id="aviso"></p>
         <div class="inset" id="inset"><div class="smi" id="smi"></div><canvas id="mol2d"></canvas></div>
-        <div class="legenda"><div><i style="background:#5cffb0"></i>binding pocket</div><div><i style="background:#fff"></i>candidate molecule</div><div><i style="background:rgba(244,244,242,.5)"></i>protein</div></div>
+        <div class="legenda" id="legenda0"><div><i style="background:#5cffb0"></i>binding pocket</div><div><i style="background:#fff"></i>candidate molecule</div><div><i style="background:rgba(244,244,242,.5)"></i>protein</div></div>
       </div>
       <div class="mapa">
         <div class="cab"><span>Candidate map</span>
@@ -190,7 +193,8 @@ export function montarBancada(raiz: HTMLElement): () => void {
   const vias = new Vias();
   const ragMap = new Map<string, Achado[] | null>();
   const ativMap = new Map<string, Atividade[] | null>();
-  let viaAceso = -1, aba: "est" | "vias" = "est";
+  let viaAceso = -1, aba: "est" | "vias" | "cons" = "est";
+  let cena: Scene | null = null, consSujo = true, consW = 0, consH = 0, consQ = 0;
   let viaW = 0, viaH = 0, viaSujo = true;
   const mc = $<HTMLCanvasElement>("mol2d"), mctx = mc.getContext("2d")!;
   let mw = 1, mh = 1;
@@ -241,6 +245,7 @@ export function montarBancada(raiz: HTMLElement): () => void {
   setEstado("Loading weights", true);
 
   function origem(): void {
+    // credito do kit usado na consola
     const e = E.est;
     const linhas = [
       "Molecule, written by the generator in this browser, no server",
@@ -249,6 +254,8 @@ export function montarBancada(raiz: HTMLElement): () => void {
       e && e.ligante ? `Pocket, residues within 4.5 angstroms of the ${e.ligante.nome} ligand crystallized in ${e.id}` : "Pocket, unavailable for this structure",
       "Molecule position, illustrative, laid in the ligand plane. This is not docking",
       "Graph edges, Tanimoto similarity of the fingerprints of your generated molecules",
+      "Console drawing, pretty-events by Moulik Agarwal, MIT licence",
+      "Grounding, ChEMBL at the EMBL-EBI, fetched live in your browser",
     ];
     $("origem").innerHTML = linhas.map(l => `<div>${l.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</div>`).join("");
   }
@@ -366,7 +373,7 @@ export function montarBancada(raiz: HTMLElement): () => void {
   function guarda(m: Mol, smiles: string, st: Stats): void {
     E.hist.unshift({ smiles, mol: { ...m, nasc: null }, ...st });
     if (E.hist.length > 14) E.hist.pop();
-    E.atual = 0; desenhaTiras(); montaVias(); void buscaReal(smiles);
+    E.atual = 0; desenhaTiras(); montaVias(); consSujo = true; void buscaReal(smiles);
   }
   function desenhaTiras(): void {
     const alvo = $("tiras"); alvo.textContent = "";
@@ -578,7 +585,7 @@ export function montarBancada(raiz: HTMLElement): () => void {
     const hits = await parecidas(smiles, 40, 6);
     if (!E.vivo) return;
     ragMap.set(smiles, hits);
-    montaVias();
+    montaVias(); consSujo = true;
     if (E.smiles === smiles) pintaRag(smiles);
     if (!hits || !hits.length) return;
     const gene = ALVOS[E.alvo]?.davis;
@@ -596,17 +603,59 @@ export function montarBancada(raiz: HTMLElement): () => void {
   }
 
   const viasT = tela("vias");
-  function trocaAba(q: "est" | "vias"): void {
+  function trocaAba(q: "est" | "vias" | "cons"): void {
     aba = q;
     $("ab-est").classList.toggle("on", q === "est");
     $("ab-vias").classList.toggle("on", q === "vias");
+    $("ab-cons").classList.toggle("on", q === "cons");
     ($("visor") as HTMLCanvasElement).hidden = q !== "est";
     ($("vias") as HTMLCanvasElement).hidden = q !== "vias";
+    ($("consola") as HTMLCanvasElement).hidden = q !== "cons";
     $("aviso").style.display = q === "est" ? "" : "none";
-    viaSujo = true;
+    $("inset").style.display = q === "cons" ? "none" : "";
+    (raiz.querySelector(".selo") as HTMLElement).style.display = q === "cons" ? "none" : "";
+    (raiz.querySelector(".controles") as HTMLElement).style.display = q === "cons" ? "none" : "";
+    $("legenda0").style.display = q === "est" ? "" : "none";
+    viaSujo = true; consSujo = true;
   }
   $("ab-est").addEventListener("click", () => trocaAba("est"));
   $("ab-vias").addEventListener("click", () => trocaAba("vias"));
+  $("ab-cons").addEventListener("click", () => trocaAba("cons"));
+
+  // ---- consola, o kit de eventos alimentado pela sessão ----
+  const consCv = $<HTMLCanvasElement>("consola");
+  function indiceAlvo(nomes: string[]): number {
+    const gene = ALVOS[E.alvo]?.davis || "";
+    let i = nomes.indexOf(gene);
+    if (i >= 0) return i;
+    i = nomes.findIndex(n => n.replace(/\(.*$/, "") === gene);
+    return i;
+  }
+  function montaConsola(): void {
+    const T = E.tri;
+    if (!T || !E.hist.length) { cena = null; return; }
+    const nomes: string[] = T.m.afinidade.proteinas;
+    const iAlvo = indiceAlvo(nomes);
+    const lista: MolEvento[] = [];
+    for (const g of [...E.hist].reverse()) {
+      const pf = perfil(g); if (!pf) continue;
+      let top = 0;
+      for (let i = 1; i < pf.length; i++) if (pf[i] > pf[top]) top = i;
+      let abaixo = 0;
+      const vAlvo = iAlvo >= 0 ? pf[iAlvo] : pf[top];
+      for (let i = 0; i < pf.length; i++) if (pf[i] < vAlvo) abaixo++;
+      lista.push({
+        smiles: g.smiles, sas: g.sas, toxP: g.toxP,
+        afP: Math.round(abaixo / pf.length * 100),
+        familia: familiaDe(nomes[top]), topKin: nomes[top],
+        reais: (ragMap.get(g.smiles) || []).length,
+      });
+    }
+    const r = consCv.getBoundingClientRect();
+    const d = Math.min(2, window.devicePixelRatio || 1);
+    cena = cenaConsola(consCv, lista, ALVOS[E.alvo]?.nome || "", Math.round(r.width * d), Math.round(r.height * d));
+    consW = Math.round(r.width); consH = Math.round(r.height); consQ = 0;
+  }
   viasT.cv.addEventListener("mousemove", ev => {
     const r = viasT.cv.getBoundingClientRect();
     viaAceso = vias.achar(ev.clientX - r.left, ev.clientY - r.top);
@@ -620,6 +669,11 @@ export function montarBancada(raiz: HTMLElement): () => void {
     if (E.gerando && E.gen && agora >= E.proxTok) { E.proxTok = agora + 30; passo(agora); }
     if (E.mol) desenha2D(mctx, mw, mh, E.mol, agora, E.gerando ? E.novo : -1, 26); else mctx.clearRect(0, 0, mw, mh);
     desenhaDisp(); desenhaGrafo();
+    if (aba === "cons") {
+      const r = consCv.getBoundingClientRect();
+      if (consSujo || Math.round(r.width) !== consW || Math.round(r.height) !== consH) { consSujo = false; montaConsola(); }
+      if (cena) { cena.render(consQ % cena.frames); consQ++; }
+    }
     if (aba === "vias") {
       if (viaSujo || viasT.w !== viaW || viasT.h !== viaH) {
         viaW = viasT.w; viaH = viasT.h; viaSujo = false;
