@@ -174,3 +174,10 @@ input[type=range]{accent-color:#fff}
 .viz .abas{top:auto;bottom:14px;right:14px;left:auto}
 .viz .inset{bottom:14px;left:14px;width:218px}
 .viz .inset.alto{bottom:186px}
+
+.lado textarea{width:100%;background:#0a0a0c;border:1px solid var(--lin);border-radius:5px;color:var(--fg);
+  font:12px var(--mono);padding:8px 9px;resize:vertical;line-height:1.45}
+.lado textarea:focus{outline:none;border-color:#3a3d44}
+.lado textarea::placeholder{color:#5a5f69}
+.lado #b-pedido{margin-top:8px}
+.lado #pedido-lido{font-size:11px;line-height:1.5;margin-top:8px}

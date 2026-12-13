@@ -2,7 +2,7 @@
 // pretty-events, de Moulik Agarwal, licença MIT, vendorizado em src/kit.
 // Cada molécula escrita é um evento, cada triagem é um consumidor que entrega ou falha.
 import { createScene } from "./kit/scene.ts";
-import { themes } from "./kit/themes.ts";
+import { temaSynthra } from "./tema";
 import { buildTimeline } from "./kit/stream/timeline.ts";
 import type { Callout, Delivery, OutboxPreset, Phase, RawEvent, Scene } from "./kit/types.ts";
 
@@ -78,7 +78,7 @@ export function cenaConsola(
   };
   try {
     return createScene(cv, {
-      preset, theme: themes.phosphor, width: Math.round(W), height: Math.round(H),
+      preset, theme: temaSynthra, width: Math.round(W), height: Math.round(H),
       fps: 60, hero: "orbit", panels: "auto", seed: 11,
     });
   } catch {

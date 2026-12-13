@@ -9,6 +9,7 @@ import { Visor } from "./viewer";
 import { NAME } from "./brand";
 import { Vias, MolVia, RealVia, familiaDe } from "./vias";
 import { cenaConsola, MolEvento } from "./consola";
+import { lerPedido, atende, Pedido } from "./pedido";
 import type { Scene } from "./kit/types.ts";
 import { parecidas, alvoDe, atividades, linkMol, rotuloFase, Achado, Atividade } from "./rag";
 
@@ -139,6 +140,12 @@ export function montarBancada(raiz: HTMLElement): () => void {
     <aside class="lado">
       <h4>Target</h4>
       <div class="campo"><select id="alvo" aria-label="Target protein"></select></div>
+      <h4>Describe what you want</h4>
+      <div class="campo">
+        <textarea id="pedido" rows="3" placeholder="a small molecule, easy to make, low toxicity, two rings, for ABL1"></textarea>
+        <button class="btn" id="b-pedido">Search for one</button>
+        <p class="nota" id="pedido-lido"></p>
+      </div>
       <h4>Design</h4>
       <div class="campo"><label>Temperature <b id="v-temp">0.80</b></label><input id="temp" type="range" min="0.4" max="1.1" step="0.05" value="0.8"></div>
       <div class="campo"><label>Lipophilicity band <b id="v-faixa">2</b></label><div class="faixas" id="faixas"></div></div>
@@ -424,7 +431,26 @@ export function montarBancada(raiz: HTMLElement): () => void {
       propsNaTela(m);
       const st = v.ok && m.atoms.length > 2 ? calcula(m) : null;
       if (st) { guarda(m, E.smiles, st); pintaStats(st); mostraAtua(); } else limpaTriagem();
-      E.fim = agora; return;
+      E.fim = agora;
+      if (pedido) {
+        pedTent++;
+        const prop = propriedades(m.atoms, m.bonds);
+        const serve = !!st && atende(pedido, {
+          mw: st.mw, sas: st.sas, toxP: st.toxP, afP: afPercentil(st.u), aneis: prop.aneis,
+        });
+        if (serve) {
+          $("pedido-lido").textContent = `Found one after ${pedTent} ${pedTent === 1 ? "try" : "tries"}.`;
+          setEstado("Found", false); pedido = null;
+        } else if (pedTent < MAXTENT) {
+          setEstado(`Searching, try ${pedTent}`, true);
+          $("pedido-lido").textContent = `Searching, ${pedTent} written so far.`;
+          window.setTimeout(() => { if (E.vivo && pedido) comeca(); }, 40);
+        } else {
+          $("pedido-lido").textContent = `Nothing matched in ${MAXTENT} molecules. Loosen the request.`;
+          setEstado("Gave up", false); pedido = null;
+        }
+      }
+      return;
     }
     const { sim } = r.value as { sim: string };
     E.smiles += sim;
@@ -434,7 +460,52 @@ export function montarBancada(raiz: HTMLElement): () => void {
     m.nasc = E.nasc; E.mol = m; E.novo = m.atoms.length - 1;
     $("smi").innerHTML = E.smiles.replace(/</g, "") + '<span class="cur"></span>';
   }
-  $("gerar").addEventListener("click", () => { if (E.modelo) comeca(); });
+  // ---- pedido escrito, traduzido para os controles do modelo ----
+  let pedido: Pedido | null = null, pedTent = 0;
+  const MAXTENT = 60;
+  function afPercentil(u: unknown): number {
+    const T = E.tri; if (!T) return 0;
+    const nomes: string[] = T.m.afinidade.proteinas;
+    const gene = ALVOS[E.alvo]?.davis || "";
+    let iAlvo = nomes.indexOf(gene);
+    if (iAlvo < 0) iAlvo = nomes.findIndex(n => n.replace(/\(.*$/, "") === gene);
+    if (iAlvo < 0) return 0;
+    const vAlvo = T.afinidade(u, iAlvo);
+    let abaixo = 0;
+    for (let i = 0; i < nomes.length; i++) if (T.afinidade(u, i) < vAlvo) abaixo++;
+    return Math.round(abaixo / nomes.length * 100);
+  }
+  function paraPedido(txt: string): void {
+    if (!txt || !E.modelo) return;
+    pedido = lerPedido(txt, ALVOS);
+    pedTent = 0;
+    if (pedido.temp !== null) {
+      E.temp = pedido.temp;
+      ($("temp") as HTMLInputElement).value = String(E.temp);
+      $("v-temp").textContent = E.temp.toFixed(2);
+    }
+    if (pedido.faixa !== null) {
+      E.faixa = pedido.faixa;
+      [...$("faixas").children].forEach((c, i) => c.setAttribute("aria-pressed", String(i === E.faixa)));
+      $("v-faixa").textContent = String(E.faixa);
+    }
+    if (pedido.alvo !== null && pedido.alvo !== E.alvo) {
+      ($("alvo") as HTMLSelectElement).value = String(pedido.alvo);
+      ($("alvo") as HTMLSelectElement).dispatchEvent(new Event("change"));
+    }
+    $("pedido-lido").textContent = pedido.lidos.length
+      ? "Reading " + pedido.lidos.join(", ") + ". The generator does not read text. This turns your words into the two controls it has, temperature and lipophilicity, and filters what it writes."
+      : "Nothing recognised. Try words like small, easy to make, low toxicity, potent, two rings, or a target name.";
+    E.seq = false; $("seq").setAttribute("aria-pressed", "false");
+    comeca();
+  }
+  $("b-pedido").addEventListener("click", () => paraPedido(($("pedido") as HTMLTextAreaElement).value.trim()));
+  $("pedido").addEventListener("keydown", ev => {
+    const e = ev as KeyboardEvent;
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) paraPedido(($("pedido") as HTMLTextAreaElement).value.trim());
+  });
+
+  $("gerar").addEventListener("click", () => { pedido = null; if (E.modelo) comeca(); });
   $("seq").addEventListener("click", () => { E.seq = !E.seq; $("seq").setAttribute("aria-pressed", String(E.seq)); if (E.seq && !E.gerando && E.modelo) comeca(); });
 
   // ---- candidate map, scatter ----
