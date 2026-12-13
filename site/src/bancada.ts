@@ -2,6 +2,7 @@ import gsap from "gsap";
 import { MolGPT, decodeF16 } from "./engine/motor.js";
 import { Triagem } from "./engine/triagem.js";
 import { parseSmiles, layout, hidrogenios, propriedades, valida } from "./engine/quimica.js";
+import { relaxar } from "./relaxa";
 import { digital } from "./engine/digital.js";
 import { buscarEstrutura, poseIlustrativa, Estrutura } from "./structure";
 import { Visor } from "./viewer";
@@ -39,6 +40,8 @@ const AXES: Record<string, { nome: string; v: (g: Guardada, af: number) => numbe
 function monta(smiles: string, anterior: Mol | null, iters: number): Mol {
   const { atoms, bonds } = parseSmiles(smiles);
   const pos = atoms.length ? (layout as any)(atoms, bonds, iters, anterior ? anterior.pos : null) : [];
+  // no desenho final arruma os anéis e tira ligação cruzada; durante o crescimento não, para não travar
+  if (atoms.length && iters >= 200) relaxar(pos, bonds, atoms.length, 700);
   return { atoms, bonds, pos, hs: hidrogenios(atoms, bonds) };
 }
 

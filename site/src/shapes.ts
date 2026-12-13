@@ -1,6 +1,7 @@
 // Formas para as partículas do hero. Cada função devolve N pontos 3D e uma cor por ponto.
 // Color is a gradient over space, bucket 0 to 9, plus 10 for white sparks.
 import { parseSmiles, layout } from "./engine/quimica.js";
+import { relaxar } from "./relaxa";
 
 export interface Forma { p: Float32Array; c: Uint8Array }
 
@@ -107,7 +108,9 @@ export function cerebro(n: number): Forma {
 export function molecula(n: number, smiles: string): Forma {
   const f = nova(n);
   const { atoms, bonds } = parseSmiles(smiles);
-  const pos: { x: number; y: number }[] = layout(atoms, bonds, 420, null);
+  const pos: { x: number; y: number }[] = (layout(atoms, bonds, 420, null) as { x: number; y: number }[])
+    .map(q => ({ x: q.x, y: q.y }));
+  relaxar(pos, bonds, atoms.length);
   // gira o desenho para o maior eixo ficar na horizontal
   const mx0 = pos.reduce((a, q) => a + q.x, 0) / pos.length, my0 = pos.reduce((a, q) => a + q.y, 0) / pos.length;
   let sxx = 0, syy = 0, sxy = 0;
@@ -355,6 +358,85 @@ export function celula(n: number): Forma {
       cor = 9;
     }
     f.p[i * 3] = x * 1.12; f.p[i * 3 + 1] = y * 1.12; f.p[i * 3 + 2] = z * 1.12;
+    f.c[i] = cor;
+  }
+  return f;
+}
+
+/** Atrator de Lorenz: o espaço onde o modelo procura. Várias trajetórias dão corpo à borboleta. */
+export function atrator(n: number): Forma {
+  const f = nova(n);
+  const NT = 52, passos = Math.ceil(n / NT);
+  const sig = 10, rho = 28, bet = 8 / 3, h = .0042;
+  const bruto = new Float32Array(n * 3);
+  let k = 0;
+  for (let t = 0; t < NT && k < n; t++) {
+    let x = .1 + (R() - .5) * 3, y = (R() - .5) * 3, z = 20 + (R() - .5) * 10;
+    for (let i = 0; i < 1100; i++) {
+      const dx = sig * (y - x), dy = x * (rho - z) - y, dz = x * y - bet * z;
+      x += dx * h; y += dy * h; z += dz * h;
+    }
+    for (let i = 0; i < passos && k < n; i++) {
+      const dx = sig * (y - x), dy = x * (rho - z) - y, dz = x * y - bet * z;
+      x += dx * h; y += dy * h; z += dz * h;
+      bruto[k * 3] = x; bruto[k * 3 + 1] = z; bruto[k * 3 + 2] = y;
+      k++;
+    }
+  }
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9;
+  for (let i = 0; i < n; i++) {
+    x0 = Math.min(x0, bruto[i * 3]); x1 = Math.max(x1, bruto[i * 3]);
+    y0 = Math.min(y0, bruto[i * 3 + 1]); y1 = Math.max(y1, bruto[i * 3 + 1]);
+    z0 = Math.min(z0, bruto[i * 3 + 2]); z1 = Math.max(z1, bruto[i * 3 + 2]);
+  }
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, cz = (z0 + z1) / 2;
+  const esc = Math.min(2.85 / (x1 - x0), 2.35 / (y1 - y0), 1.9 / (z1 - z0));
+  for (let i = 0; i < n; i++) {
+    f.p[i * 3] = (bruto[i * 3] - cx) * esc + gauss() * .006;
+    f.p[i * 3 + 1] = (bruto[i * 3 + 1] - cy) * esc + gauss() * .006;
+    f.p[i * 3 + 2] = (bruto[i * 3 + 2] - cz) * esc + gauss() * .006;
+    f.c[i] = R() < .09 ? 1 + Math.floor(R() * 4) : 0;
+  }
+  return f;
+}
+
+/** O próprio modelo: quatro camadas de fichas com as ligações de atenção entre elas. */
+export function transformador(n: number): Forma {
+  const f = nova(n);
+  const T = 13, L = 4, HZ = 3;
+  const nx = (i: number): number => (i / (T - 1) - .5) * 2.3;
+  const ny = (l: number): number => (l / (L - 1) - .5) * 1.34 + .22;
+  const nz = (hh: number): number => (hh / (HZ - 1) - .5) * .66;
+  for (let i = 0; i < n; i++) {
+    const q = R();
+    let x: number, y: number, z: number, cor = 0;
+    if (q < .34) {
+      const ti = (R() * T) | 0, li = (R() * L) | 0, hi = (R() * HZ) | 0;
+      const d = dirAleatoria(), r = Math.cbrt(R()) * .046;
+      x = nx(ti) + d[0] * r; y = ny(li) + d[1] * r; z = nz(hi) + d[2] * r;
+      cor = R() < .3 ? 2 : 0;
+    } else if (q < .90) {
+      const li = (R() * (L - 1)) | 0;
+      const a = (R() * T) | 0;
+      let b = a + Math.round(gauss() * 3.2);
+      b = Math.max(0, Math.min(T - 1, b));
+      const ha = (R() * HZ) | 0, hb = (R() * HZ) | 0;
+      const t = R();
+      const ax = nx(a), ay = ny(li), az = nz(ha);
+      const bx = nx(b), by = ny(li + 1), bz = nz(hb);
+      x = ax + (bx - ax) * t + gauss() * .0035;
+      y = ay + (by - ay) * t + gauss() * .0035;
+      z = az + (bz - az) * t + gauss() * .0035;
+      cor = 0;
+    } else {
+      const ti = (R() * T) | 0;
+      const t = R();
+      x = nx(ti) + gauss() * .01;
+      y = -.92 + t * (ny(0) + .92);
+      z = gauss() * .03;
+      cor = 4;
+    }
+    f.p[i * 3] = x * .84; f.p[i * 3 + 1] = y * .84; f.p[i * 3 + 2] = z * .84;
     f.c[i] = cor;
   }
   return f;

@@ -1,6 +1,6 @@
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { ruido, esfera, cerebro, cerebroReal, celula, molecula, proteina, dna, pintar, Forma } from "./shapes";
+import { ruido, atrator, transformador, celula, molecula, proteina, dna, pintar, Forma } from "./shapes";
 import { NAME } from "./brand";
 
 gsap.registerPlugin(ScrollTrigger);
@@ -8,8 +8,8 @@ gsap.registerPlugin(ScrollTrigger);
 // três inibidores de quinase de verdade, uma variação para cada
 const MOLECULAS = [
   "Cc1ccc(NC(=O)c2ccc(CN3CCN(C)CC3)cc2)cc1Nc1nccc(-c2cccnc2)n1",
-  "COc1cc2ncnc(Nc3ccc(F)c(Cl)c3)c2cc1OCCCN1CCOCC1",
-  "C#Cc1cccc(Nc2ncnc3cc(OCCOC)c(OCCOC)cc23)c1",
+  "Cc1nc(Nc2ncc(C(=O)Nc3c(C)cccc3Cl)s2)cc(N2CCN(CCO)CC2)n1",
+  "CC(Oc1cc(-c2cnn(C3CCNCC3)c2)cnc1N)c1c(Cl)ccc(F)c1Cl",
 ];
 const VARIANTES = 3;
 const DUR = 3.0, FASE = .45;   // ida ao ruído e volta, em segundos
@@ -20,7 +20,7 @@ const CORES = ["#2ee6d6", "#34c8f0", "#4da3ff", "#7b8bff", "#9b7bff", "#c46bff",
 
 const ETAPAS = [
   { rot: "Starting point", t: "A space of <span class='grad'>everything</span>.", s: "Every molecule that could be written, before any choice is made." },
-  { rot: "The question", t: "Ask the <span class='grad'>question</span>.", s: "Which molecule could fit this problem?" },
+  { rot: "The model", t: "Run the <span class='grad'>model</span>.", s: "Four layers of attention, 819,328 parameters, in your browser." },
   { rot: "The answer", t: "Write the <span class='grad'>molecule</span>.", s: "Atom by atom, in your browser, with no server." },
   { rot: "Where it acts", t: "Find the <span class='grad'>target</span>.", s: "The lab shows the pocket where it could act." },
   { rot: "Where it lands", t: "Reach the <span class='grad'>cell</span>.", s: "A target is a protein inside something alive." },
@@ -29,11 +29,12 @@ const ETAPAS = [
 
 /** Legendas finas presas a uma partícula, uma por etapa. */
 const MARCAS: { txt: string; cor: number | null; alvo: [number, number, number] }[][] = [
-  [{ txt: "Chemical space", cor: null, alvo: [-1.0, .35, 0] },
-   { txt: "249k training molecules", cor: null, alvo: [.45, .95, 0] },
-   { txt: "SMILES vocabulary", cor: null, alvo: [.6, -.8, 0] }],
-  [{ txt: "Four layer transformer", cor: null, alvo: [-1.15, .15, 0] },
-   { txt: "819,328 parameters", cor: null, alvo: [.3, 1.0, 0] }],
+  [{ txt: "The search space", cor: null, alvo: [-1.1, .35, 0] },
+   { txt: "249k training molecules", cor: null, alvo: [.5, .95, 0] },
+   { txt: "SMILES vocabulary", cor: null, alvo: [.7, -.85, 0] }],
+  [{ txt: "Input tokens", cor: null, alvo: [-1.1, -.9, 0] },
+   { txt: "Four layers of attention", cor: null, alvo: [-1.2, .5, 0] },
+   { txt: "819,328 parameters", cor: null, alvo: [1.15, .85, 0] }],
   [{ txt: "Aromatic ring", cor: null, alvo: [-1.25, -.1, 0] },
    { txt: "Hinge binder", cor: null, alvo: [.05, .55, 0] },
    { txt: "Solubilising tail", cor: null, alvo: [1.25, -.25, 0] }],
@@ -56,8 +57,8 @@ export function montarHero(raiz: HTMLElement): () => void {
   const leve = window.innerWidth < 760;
   const N = leve ? 9000 : 22000;
   const fabrica: ((k: number) => Forma)[] = [
-    () => pintar(esfera(N), .25),
-    () => pintar(cerebro(N), .6),
+    () => pintar(atrator(N), .25),
+    () => pintar(transformador(N), .55),
     (k: number) => pintar(molecula(N, MOLECULAS[k % MOLECULAS.length]), 0),
     () => pintar(proteina(N), 1.1),
     () => celula(N),
@@ -186,23 +187,7 @@ export function montarHero(raiz: HTMLElement): () => void {
   function moer(): void {
     if (tarefa >= fila.length) return;
     const e = fila[tarefa++];
-    if (e === 1) {
-      // o cérebro varia deformando a nuvem de verdade, não sorteando outro
-      const base = variantes[1][0];
-      const sem2 = variantes[1].length * 2.3;
-      const g: Forma = { p: new Float32Array(base.p.length), c: Uint8Array.from(base.c) };
-      for (let i = 0; i < N; i++) {
-        const x = base.p[i * 3], y = base.p[i * 3 + 1], z = base.p[i * 3 + 2];
-        const d = .06 * Math.sin(x * 3.1 + sem2) * Math.sin(y * 2.7 - sem2)
-          + .032 * Math.sin(y * 5.3 + z * 2.1 + sem2 * 2);
-        g.p[i * 3] = x * (1 + d) + .025 * Math.sin(y * 4 + sem2);
-        g.p[i * 3 + 1] = y * (1 + d * .8);
-        g.p[i * 3 + 2] = z * (1 + d * 1.25);
-      }
-      variantes[1].push(g);
-    } else {
-      variantes[e].push(fabrica[e](variantes[e].length));
-    }
+    variantes[e].push(fabrica[e](variantes[e].length));
     setTimeout(moer, 90);
   }
   setTimeout(moer, 700);
@@ -220,17 +205,6 @@ export function montarHero(raiz: HTMLElement): () => void {
   }
   const ancoras: number[][] = MARCAS.map((lista, k) =>
     lista.map(m => ancorar(formas[k], m.cor, m.alvo)));
-
-  // o cérebro de verdade entra assim que chega
-  cerebroReal(N).then(f => {
-    if (!f) return;
-    const b = pintar(f, .62);
-    variantes[1] = [b];
-    estado[1] = { a: b, b: null, t: -1, idx: 0 };
-    formas[1] = b;
-    redes[1] = tecer(b);
-    ancoras[1] = MARCAS[1].map(m => ancorar(b, m.cor, m.alvo));
-  });
 
   let prog = 0, vel = 0, alvoProg = 0, scrollProg = 0;
   let mx = 0, my = 0, tmx = 0, tmy = 0, etapaAtual = -1;
@@ -355,8 +329,8 @@ export function montarHero(raiz: HTMLElement): () => void {
     const corA = stA.t >= FASE ? A1 : A0, corB = stB.t >= FASE ? B1 : B0;
     const t = agora / 1000;
     // giro preso perto da frente, no máximo cerca de 45 graus
-    const yaw = (-.26 + s * .105) + (sem ? 0 : Math.sin(t * .16) * .17) + mx * .30;
-    const pit = (sem ? 0 : Math.sin(t * .11) * .06) + my * .26 - .05;
+    const yaw = (-.2 + s * .075) + (sem ? 0 : Math.sin(t * .085) * .46 + Math.sin(t * .031) * .12) + mx * .28;
+    const pit = (sem ? 0 : Math.sin(t * .062) * .115) + my * .24 - .04;
     const cy_ = Math.cos(yaw), sy_ = Math.sin(yaw), cp = Math.cos(pit), sp = Math.sin(pit);
     const sc = Math.min(W, H) * (W < 760 ? .32 : .335);
     const cx0 = W * (W < 760 ? .5 : .665), cy0 = H * (W < 760 ? .32 : .42);
@@ -481,6 +455,7 @@ export function montarHero(raiz: HTMLElement): () => void {
             so.de = so.para; so.para = novoAlvo(so.de);
             so.t = 0; so.preso = false;
             so.txt = lista.length ? (so.txt + SONDAS.length) % lista.length : 0;
+            so.txt = so.txt % Math.max(1, lista.length);
           }
         } else {
           so.t += dt / VIAGEM;
@@ -499,7 +474,7 @@ export function montarHero(raiz: HTMLElement): () => void {
         if (!so.preso || !lista.length) continue;
         const fade = Math.max(0, Math.min(1, Math.min(so.espera / .35, (PARADO - so.espera) / .35)));
         if (fade < .03 || py < 46 || py > H - 26) continue;
-        const txt = lista[so.txt].txt;
+        const txt = lista[so.txt % lista.length].txt;
         const larg = ctx.measureText(txt).width;
         let lado = px > (bx0 + bx1) / 2 ? 1 : -1;
         if (lado > 0 && bx1 + larg + 46 > W - 14) lado = -1;
