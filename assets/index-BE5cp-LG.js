@@ -63,10 +63,10 @@ void main(){
   float sc=sin(3.14159*k)*uScatter+uPulse*(.4+r.z);
   vec3 spring=(tg-p)*18.-v*6.5;
   float fl=mix(uFlowA,uFlowB,k)*(1.-kd);
-  vec3 acc=mix(spring,(lorenz(p)-v)*4.+(tg-p)*1.4,fl);
+  vec3 acc=mix(spring,(lorenz(p)-v)*4.+(tg-p)*.08,fl);
   acc+=flow(p*1.5+r.w,uTime*.25)*(uLife*(.1+r.y*.2)+sc*7.)*(.4+r.y);
   vec3 d=p-uMouse.xyz; float m=exp(-dot(d,d)*10.)*abs(uMouse.w);
-  acc+=uMouseVel*exp(-dot(d,d)*6.)*9.;
+  acc+=uMouseVel*exp(-dot(d,d)*6.)*4.;
   vec3 db=p-uBlast.xyz; acc+=normalize(db+1e-4)*exp(-dot(db,db)*2.5)*uBlast.w*60.*(.5+r.y);
   if(uMouse.w>0.) acc+=(normalize(d+1e-4)*14.+cross(vec3(0,0,1),d)*10.)*m;
   else acc+=(-d*9.+cross(vec3(0,1,0),d)*15.)*m;
