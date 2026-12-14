@@ -218,3 +218,6 @@ details.extra>summary:hover{color:var(--fg)}
 
 .bancada .topo{justify-content:flex-end}
 .bancada .topo .marca{margin-right:auto}
+
+/* o cartão da esquerda não deve cobrir o cabeçalho do kit */
+.lado,.dir{top:92px;max-height:calc(100vh - 126px)}

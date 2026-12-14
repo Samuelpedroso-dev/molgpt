@@ -202,6 +202,8 @@ export function montarBancada(raiz: HTMLElement): () => void {
   const ativMap = new Map<string, Atividade[] | null>();
   let viaAceso = -1, aba: "est" | "vias" | "cons" = "cons";
   let cena: Scene | null = null, consSujo = true, consW = 0, consH = 0, consQ = 0;
+  // rampa da rotação: sobe em 0,9 s ao começar a escrever e desce em 1,5 s ao parar
+  let consR = 0, consT = 0;
   let viaW = 0, viaH = 0, viaSujo = true;
   const mc = $<HTMLCanvasElement>("mol2d"), mctx = mc.getContext("2d")!;
   let mw = 1, mh = 1;
@@ -597,8 +599,6 @@ export function montarBancada(raiz: HTMLElement): () => void {
 
   // ---- grounding in real data ----
   const CORV = ["#5cffb0", "#7cc4ff", "#c58cff", "#ffb35b", "#ff7f9a"];
-  // mesma paleta das partículas da abertura
-  const CORV2 = ["#2ee6d6", "#34c8f0", "#4da3ff", "#7b8bff", "#9b7bff", "#c46bff", "#ff6bd6", "#ff7f9a", "#ff8f6a", "#ffb35b"];
   const perfCache = new Map<string, Float32Array>();
   /** Afinidade prevista contra cada uma das 442 quinases do painel Davis. */
   function perfil(g: Guardada): Float32Array | null {
@@ -762,20 +762,15 @@ export function montarBancada(raiz: HTMLElement): () => void {
       const r = consCv.getBoundingClientRect();
       if (consSujo || Math.round(r.width) !== consW || Math.round(r.height) !== consH) { consSujo = false; montaConsola(); }
       if (cena) {
-        if (E.gerando) consQ++;
-        cena.render(consQ % cena.frames);
-        const c2 = consCv.getContext("2d");
-        if (c2) {
-          c2.save();
-          c2.setTransform(1, 0, 0, 1, 0, 0);
-          c2.globalCompositeOperation = "color";
-          const gr = c2.createLinearGradient(0, 0, consCv.width, consCv.height);
-          CORV2.forEach((cor, i) => gr.addColorStop(i / (CORV2.length - 1), cor));
-          c2.fillStyle = gr;
-          c2.globalAlpha = .92;
-          c2.fillRect(0, 0, consCv.width, consCv.height);
-          c2.restore();
-        }
+        const dt = consT ? Math.min(.05, (agora - consT) / 1000) : .016;
+        consT = agora;
+        const alvo = E.gerando ? 1 : 0;
+        const taxa = E.gerando ? 1 / .9 : 1 / 1.5;
+        const falta = alvo - consR;
+        consR += Math.sign(falta) * Math.min(Math.abs(falta), taxa * dt);
+        const v = consR * consR * (3 - 2 * consR);
+        consQ += v;
+        cena.render(Math.floor(consQ) % cena.frames);
       }
     }
     if (aba === "vias") {
