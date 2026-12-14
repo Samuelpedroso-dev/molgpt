@@ -16,8 +16,8 @@ export function montarCirculo(cv: HTMLCanvasElement) {
     W = innerWidth; H = innerHeight;
     cv.width = W * d | 0; cv.height = H * d | 0;
     const esq = W > 980 ? 304 : 0, dir = W > 980 ? 340 : 0;
-    geo.cx = (esq + W - dir) / 2; geo.cy = H * .53;
-    geo.R = Math.max(120, Math.min((W - esq - dir) * .46, H * .41));
+    geo.cx = (esq + W - dir) / 2; geo.cy = H * .48;
+    geo.R = Math.max(110, Math.min((W - esq - dir) * .42, H * .35));
   }
   medir();
   let ultimoTam = 0, mudou = 0, ultimaHist = 0, chegou = 0, aberturaTri = 0;
@@ -100,17 +100,27 @@ export function montarCirculo(cv: HTMLCanvasElement) {
       c.strokeStyle = "rgba(242,241,238,.07)"; c.lineWidth = 2; c.beginPath(); c.arc(0, 0, r, a0, a0 + Math.PI * 1.76); c.stroke();
       const gr = c.createConicGradient(a0, 0, 0); gr.addColorStop(0, tom(k * .3)); gr.addColorStop(.5, tom(.4 + k * .25)); gr.addColorStop(1, tom(.9));
       c.strokeStyle = gr; c.lineWidth = 2.4; c.beginPath(); c.arc(0, 0, r, a0, a0 + span); c.stroke();
-      c.fillStyle = "rgba(242,241,238,.55)";
-      c.fillText(`${nome}  ${txt}`, Math.cos(a0) * r - 10, Math.sin(a0) * r + 4);
+      const af = a0 + span; c.fillStyle = tom(.9); c.beginPath(); c.arc(Math.cos(af) * r, Math.sin(af) * r, 2.2, 0, TAU); c.fill();
     });
 
-    // legenda central
-    c.textAlign = "center"; c.fillStyle = "rgba(242,241,238,.75)";
+    // leitura embaixo do círculo, o miolo fica só para a molécula
+    c.textAlign = "center"; c.fillStyle = "rgba(242,241,238,.85)";
     c.font = `400 10px "JetBrains Mono",monospace`;
-    const est = f.gerando ? `WRITING  ${n} SYMBOLS` : m ? (passou(m) === 3 ? "PASSED ALL THREE SCREENS" : `PASSED ${passou(m)} OF 3`) : "READY TO WRITE";
-    c.fillText(est, 0, R * .56);
-    c.fillStyle = "rgba(242,241,238,.35)";
-    c.fillText(`${f.alvo}   T ${f.temp.toFixed(2)}   ${f.hist.length} IN SESSION`, 0, R * .56 + 15);
+    const est = f.gerando ? `WRITING   ${n} SYMBOLS` : m ? (passou(m) === 3 ? "PASSED ALL THREE SCREENS" : `PASSED ${passou(m)} OF 3 SCREENS`) : "READY TO WRITE";
+    const yb = R + 44;
+    c.fillText(est, 0, yb);
+    if (arcos.length && !f.gerando) {
+      const partes = arcos.map(([nome, , txt]) => `${nome} ${txt}`), larg = partes.map(p => c.measureText(p).width + 26);
+      let x = -larg.reduce((a, b) => a + b, 0) / 2;
+      c.textAlign = "left";
+      partes.forEach((p, k) => {
+        c.fillStyle = tom(k * .3 + .1); c.beginPath(); c.arc(x + 4, yb + 19, 2.6, 0, TAU); c.fill();
+        c.fillStyle = "rgba(242,241,238,.5)"; c.fillText(p, x + 12, yb + 22); x += larg[k];
+      });
+      c.textAlign = "center";
+    }
+    c.fillStyle = "rgba(242,241,238,.32)";
+    c.fillText(`${f.alvo}     TEMPERATURE ${f.temp.toFixed(2)}     ${f.hist.length} IN SESSION`, 0, yb + 42);
     c.restore();
   }
   return { desenhar, medir, geo };

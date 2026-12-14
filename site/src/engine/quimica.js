@@ -273,28 +273,28 @@ export function propriedades(atoms, bonds) {
 const VMAX = { B: 3, C: 4, N: 3, O: 2, P: 5, S: 6, F: 1, Cl: 1, Br: 1, I: 1 };
 
 export function valida(s) {
-  if (!s || s.length < 2) return { ok: false, motivo: "vazio" };
+  if (!s || s.length < 2) return { ok: false, motivo: "empty" };
   let prof = 0;
   for (const c of s) {
     if (c === "(") prof++;
-    else if (c === ")") { prof--; if (prof < 0) return { ok: false, motivo: "parenteses" }; }
+    else if (c === ")") { prof--; if (prof < 0) return { ok: false, motivo: "unbalanced parentheses" }; }
   }
-  if (prof !== 0) return { ok: false, motivo: "parenteses" };
+  if (prof !== 0) return { ok: false, motivo: "unbalanced parentheses" };
 
   // fechamentos de anel pendentes
   const abertos = {};
   let i = 0;
   while (i < s.length) {
     const c = s[i];
-    if (c === "[") { const f = s.indexOf("]", i); if (f < 0) return { ok: false, motivo: "colchete" }; i = f + 1; continue; }
+    if (c === "[") { const f = s.indexOf("]", i); if (f < 0) return { ok: false, motivo: "unclosed bracket" }; i = f + 1; continue; }
     if (c === "%") { const num = s.slice(i + 1, i + 3); abertos[num] = !abertos[num]; i += 3; continue; }
     if (/[0-9]/.test(c)) { abertos[c] = !abertos[c]; i += 1; continue; }
     i += 1;
   }
-  if (Object.values(abertos).some(v => v)) return { ok: false, motivo: "anel sem fechar" };
+  if (Object.values(abertos).some(v => v)) return { ok: false, motivo: "ring left open" };
 
   const { atoms, bonds } = parseSmiles(s);
-  if (atoms.length < 2) return { ok: false, motivo: "atomos de menos" };
+  if (atoms.length < 2) return { ok: false, motivo: "too few atoms" };
 
   const soma = atoms.map(() => 0), arom = atoms.map(() => false);
   for (const b of bonds) {
@@ -309,16 +309,16 @@ export function valida(s) {
     v += a.carga > 0 && (a.el === "N" || a.el === "P") ? 1 : 0;
     v -= a.carga < 0 && (a.el === "O" || a.el === "N" || a.el === "S") ? 1 : 0;
     const usado = soma[k] + (a.h > 0 ? a.h : 0);
-    if (usado > v) return { ok: false, motivo: "valencia" };
+    if (usado > v) return { ok: false, motivo: "impossible valence" };
   }
   const nArom = atoms.map(() => 0);
   for (const b of bonds) if (b.o === 4) { nArom[b.a]++; nArom[b.b]++; }
   for (let k = 0; k < atoms.length; k++)
-    if (atoms[k].arom && nArom[k] < 2) return { ok: false, motivo: "aromatico fora de anel" };
+    if (atoms[k].arom && nArom[k] < 2) return { ok: false, motivo: "aromatic atom outside a ring" };
 
   // fragmento solto de um atomo
   const grau = atoms.map(() => 0);
   for (const b of bonds) { grau[b.a]++; grau[b.b]++; }
-  if (grau.some(g => g === 0)) return { ok: false, motivo: "atomo solto" };
-  return { ok: true, motivo: "aceita" };
+  if (grau.some(g => g === 0)) return { ok: false, motivo: "loose atom" };
+  return { ok: true, motivo: "accepted" };
 }
