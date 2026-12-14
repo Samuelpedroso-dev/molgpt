@@ -219,8 +219,8 @@ export function createChainScene(
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
     ctx.textBaseline = 'alphabetic';
-    if (theme.bg === 'transparent') ctx.clearRect(0, 0, base.w, base.h);
-    else { ctx.fillStyle = theme.bg; ctx.fillRect(0, 0, base.w, base.h); }
+    ctx.fillStyle = theme.bg;
+    ctx.fillRect(0, 0, base.w, base.h);
     drawStage(t);
     drawLegend(t);
     drawCallouts(ctx, preset.callouts, t, resolve, theme);
