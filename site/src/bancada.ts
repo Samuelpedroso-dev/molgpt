@@ -9,6 +9,10 @@ import { Visor } from "./viewer";
 import { NAME } from "./brand";
 import { montarFundo } from "./cine/fundo";
 import { montarCirculo, Feita } from "./cine/circulo";
+import { montarDossie, Contexto } from "./dossie";
+import { montarConfig, ajustes, aoAjustar } from "./config";
+import { aplicar, aoTrocar, t as tr } from "./idioma";
+import { previsto, Previsto } from "./alphafold";
 import { Vias, MolVia, RealVia, familiaDe } from "./vias";
 import { cenaConsola, MolEvento } from "./consola";
 import { lerPedido, atende, Pedido } from "./pedido";
@@ -138,45 +142,45 @@ export function montarBancada(raiz: HTMLElement): () => void {
   <div class="bancada aba-cons">
     <header class="topo"><a class="marca" href="#">${NAME}</a>
       <span class="estado"><i id="ponto"></i><span id="estado">Loading</span></span>
-      <a class="btn suave" href="#" style="padding:7px 14px;font-size:12px">Back</a></header>
+      <a class="btn suave" href="#" style="padding:7px 14px;font-size:12px" data-i18n="lab.back">Back</a></header>
     <aside class="lado" id="cartaoE">
       <div class="campo"><select id="alvo" aria-label="Target protein"></select></div>
       <div class="campo">
         <textarea id="pedido" rows="3" placeholder="a small molecule, easy to make, low toxicity, two rings, for ABL1"></textarea>
-        <button class="btn" id="b-pedido">Search for one</button>
+        <button class="btn" id="b-pedido" data-i18n="lab.search">Search for one</button>
         <p class="nota" id="pedido-lido"></p>
       </div>
-      <button class="btn cheio" id="gerar" disabled>Generate molecule</button>
-      <button class="btn" id="seq" aria-pressed="false">Keep generating</button>
+      <button class="btn cheio" id="gerar" disabled data-i18n="lab.generate">Generate molecule</button>
+      <button class="btn" id="seq" aria-pressed="false" data-i18n="lab.keep">Keep generating</button>
       <div class="cartaoMol" id="inset"><div class="smi" id="smi"></div><canvas id="mol2d"></canvas></div>
       <div id="chips"></div>
-      <div class="linha"><span>Formula</span><b id="p-form">&mdash;</b></div>
-      <div class="linha"><span>Mass</span><b id="p-mw">&mdash;</b></div>
-      <div class="linha"><span>Rings</span><b id="p-an">&mdash;</b></div>
-      <details class="extra"><summary>Design</summary>
+      <div class="linha"><span data-i18n="lab.formula">Formula</span><b id="p-form">&mdash;</b></div>
+      <div class="linha"><span data-i18n="lab.mass">Mass</span><b id="p-mw">&mdash;</b></div>
+      <div class="linha"><span data-i18n="lab.rings">Rings</span><b id="p-an">&mdash;</b></div>
+      <details class="extra"><summary data-i18n="lab.design">Design</summary>
         <div class="campo"><label>Temperature <b id="v-temp">0.80</b></label><input id="temp" type="range" min="0.4" max="1.1" step="0.05" value="0.8"></div>
         <div class="campo"><label>Lipophilicity band <b id="v-faixa">2</b></label><div class="faixas" id="faixas"></div></div>
       </details>
-      <details class="extra" open><summary>Screening</summary>
-        <div class="linha"><span>Synthesizability</span><b id="t-sas">&mdash;</b></div><div class="barra"><i id="t-sasb"></i></div><p class="nota" id="t-sasn"></p>
+      <details class="extra" open><summary data-i18n="lab.screening">Screening</summary>
+        <div class="linha"><span data-i18n="lab.synth">Synthesizability</span><b id="t-sas">&mdash;</b></div><div class="barra"><i id="t-sasb"></i></div><p class="nota" id="t-sasn"></p>
         <div class="linha"><span id="t-toxe">Toxicity alert</span><b id="t-tox">&mdash;</b></div><div class="barra"><i id="t-toxb"></i></div><p class="nota" id="t-toxn"></p>
-        <div class="linha"><span>Affinity percentile</span><b id="t-af">&mdash;</b></div><div class="barra"><i id="t-afb"></i></div><p class="nota" id="t-afp"></p><p class="nota" id="t-dom"></p>
+        <div class="linha"><span data-i18n="lab.aff">Affinity percentile</span><b id="t-af">&mdash;</b></div><div class="barra"><i id="t-afb"></i></div><p class="nota" id="t-afp"></p><p class="nota" id="t-dom"></p>
       </details>
-      <details class="extra"><summary>Grounding in real data</summary>
+      <details class="extra"><summary data-i18n="lab.grounding">Grounding in real data</summary>
         <div id="rag"><p class="nota">Generate a molecule to search ChEMBL.</p></div>
       </details>
-      <details class="extra"><summary>More about the molecule</summary>
-        <div class="linha"><span>Heavy atoms</span><b id="p-at">&mdash;</b></div>
-        <div class="linha"><span>Donors, acceptors</span><b id="p-h">&mdash;</b></div>
+      <details class="extra"><summary data-i18n="lab.more">More about the molecule</summary>
+        <div class="linha"><span data-i18n="lab.heavy">Heavy atoms</span><b id="p-at">&mdash;</b></div>
+        <div class="linha"><span data-i18n="lab.hbond">Donors, acceptors</span><b id="p-h">&mdash;</b></div>
       </details>
-      <details class="extra"><summary>Where it acts</summary>
+      <details class="extra"><summary data-i18n="lab.where">Where it acts</summary>
         <div id="atua"><p class="nota">Generate a molecule to see the pocket.</p></div>
       </details>
-      <details class="extra"><summary>This session</summary>
+      <details class="extra"><summary data-i18n="lab.session">This session</summary>
         <div class="tiras" id="tiras"></div><p class="vazio" id="vazio">Nothing yet.</p>
         <div class="minigrafo"><span>Session graph</span><canvas id="grafo"></canvas></div>
       </details>
-      <details class="extra"><summary>Candidate map</summary>
+      <details class="extra"><summary data-i18n="lab.map">Candidate map</summary>
         <div class="mapa">
           <div class="cab"><span>Candidate map</span>
             <label>X <select id="ax-x"></select></label><label>Y <select id="ax-y"></select></label>
@@ -184,7 +188,7 @@ export function montarBancada(raiz: HTMLElement): () => void {
           <canvas id="dispersao"></canvas><div class="dica-tip" id="tip"></div>
         </div>
       </details>
-      <details class="extra"><summary>Where each piece comes from</summary>
+      <details class="extra"><summary data-i18n="lab.origin">Where each piece comes from</summary>
         <div class="origem" id="origem"></div>
       </details>
     </aside>
@@ -774,6 +778,42 @@ export function montarBancada(raiz: HTMLElement): () => void {
     if (k !== chaveFeitas) { chaveFeitas = k; feitas = E.hist.map(g => ({ smiles: g.smiles, sas: g.sas, toxP: g.toxP, af: afPercentil(g.u) })); }
     return { smiles: E.smiles, gerando: E.gerando, hist: feitas, alvo: ALVOS[E.alvo]?.davis || "", temp: E.temp };
   };
+  let afold: Previsto | null = null, afoldDe = "";
+  function buscaAF(): void {
+    const d = ALVOS[E.alvo]?.davis; if (!d || d === afoldDe) return;
+    afoldDe = d; afold = null;
+    void previsto(d).then(p => { if (ALVOS[E.alvo]?.davis === afoldDe) { afold = p; pintaAF(); } });
+    pintaAF();
+  }
+  function pintaAF(): void {
+    const el = document.getElementById("afbox"); if (!el) return;
+    el.innerHTML = afold
+      ? `<span data-i18n="af.title"></span><b>${afold.id}</b><i>${afold.conf.toFixed(0)} <span data-i18n="af.conf"></span></i><a href="${afold.link}" target="_blank" rel="noopener" data-i18n="af.src"></a>`
+      : "";
+    aplicar(el);
+  }
+  function contexto(): Contexto | null {
+    const g = E.hist[E.atual >= 0 ? E.atual : 0];
+    if (!g) return null;
+    const pr = propriedades(g.mol.atoms, g.mol.bonds);
+    const hits = ragMap.get(g.smiles) || [];
+    return {
+      smiles: g.smiles, alvo: ALVOS[E.alvo].davis, alvoNome: ALVOS[E.alvo].nome, pdb: ALVOS[E.alvo].pdb,
+      sas: g.sas, toxP: g.toxP, toxA: g.toxA, af: afPercentil(g.u),
+      formula: pr.formula, mw: pr.mw, aneis: pr.aneis,
+      bolso: (E.est?.bolso || []).map(r => `${r.nome}${r.num}`),
+      reais: (hits || []).slice(0, 4).map(h => ({ nome: h.nome || h.id, sim: h.sim, fase: rotuloFase(h.fase) })),
+      previsto: afold ? { id: afold.id, conf: afold.conf } : null,
+    };
+  }
+  const dossie = montarDossie(raiz, contexto);
+  const pararConfig = montarConfig(raiz.querySelector(".topo") as HTMLElement);
+  const afEl = document.createElement("div"); afEl.id = "afbox"; dossie.el.prepend(afEl);
+  buscaAF(); pintaAF();
+  aplicar(raiz); aoTrocar(() => { aplicar(raiz); pintaAF(); });
+  aoAjustar(a => { motorDens = a.densidade; });
+  let motorDens = ajustes.densidade;
+
   let raf = 0;
   function laco(agora: number): void {
     if (!E.vivo) return;
@@ -783,6 +823,7 @@ export function montarBancada(raiz: HTMLElement): () => void {
     desenhaDisp(); desenhaGrafo();
     giroCheio = agora >= cicloAte;
     circ.desenhar(agora, fonte());
+    dossie.novaMolecula();
     if (CONSOLA && aba === "cons") {
       const r = consCv.getBoundingClientRect();
       if (consSujo || Math.round(r.width) !== consW || Math.round(r.height) !== consH) {
@@ -846,9 +887,10 @@ export function montarBancada(raiz: HTMLElement): () => void {
     } catch (err) { setEstado("Weights did not load", false); chips("Failed, " + (err as Error).message, false); }
   })();
   void carregaAlvo(0);
+  $("alvo").addEventListener("change", buscaAF);
 
   return () => {
-    fundo.parar(); removeEventListener("resize", enquadra);
+    fundo.parar(); dossie.parar(); pararConfig(); removeEventListener("resize", enquadra);
     E.vivo = false; cancelAnimationFrame(raf); ro.disconnect(); disp.ro.disconnect(); graf.ro.disconnect(); visor.destruir(); gsap.killTweensOf("*");
   };
 }

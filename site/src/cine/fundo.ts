@@ -2,6 +2,7 @@
 import gsap from "gsap";
 import { Cine, camera, hexes } from "./engine";
 import { molecula, esfera, pintar } from "../shapes";
+import { ajustes, aoAjustar } from "../config";
 
 const CORES = ["#2ee6d6", "#34c8f0", "#4da3ff", "#7b8bff", "#9b7bff", "#c46bff", "#ff6bd6", "#ff7f9a", "#ff8f6a", "#ffb35b", "#f4f4f2"];
 
@@ -38,6 +39,8 @@ export function montarFundo(raiz: HTMLElement) {
   addEventListener("synthra:inicio", onInicio);
   const onResize = () => motor.resize();
   addEventListener("resize", onResize);
+  const densidade = () => { motor.drawCount = motor.count * ajustes.densidade | 0; };
+  densidade(); aoAjustar(densidade);
   let raf = 0, antes = performance.now(), tempo = 0;
   function quadro(agora: number): void {
     const dt = Math.min(.04, (agora - antes) / 1000); antes = agora; tempo += dt;

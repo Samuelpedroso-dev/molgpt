@@ -4,6 +4,8 @@ import { atrator, transformador, celula, molecula, proteina, dna, pintar, Forma 
 import { NAME, TAG } from "./brand";
 import { Cine, camera, project, mouseRay, hexes } from "./cine/engine";
 import { Cinema } from "./cine/fx";
+import { montarConfig, ajustes, aoAjustar } from "./config";
+import { aplicar, aoTrocar } from "./idioma";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -117,6 +119,10 @@ export function montarHero(raiz: HTMLElement): () => void {
   try { motor = new Cine(cv, SIZE); }
   catch { cv.style.display = "none"; return () => {}; }
   const cine = new Cinema(motor);
+  const densidade = () => { motor.drawCount = motor.count * ajustes.densidade | 0; };
+  densidade(); aoAjustar(densidade);
+  const pararConfig = montarConfig(raiz.querySelector(".nav .acoes") as HTMLElement);
+  aplicar(raiz); aoTrocar(() => aplicar(raiz));
   const pal = hexes(CORES);
 
   // formas. A primeira já entra, as outras são montadas sem travar a abertura
@@ -262,7 +268,7 @@ export function montarHero(raiz: HTMLElement): () => void {
     }
   });
 
-  const sem = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const sem = ajustes.calma;
   const estado = { pulso: 0, intro: sem ? 1 : 0, aberto: sem };
   const abertura = raiz.querySelector("#abertura") as HTMLElement;
   const nav = raiz.querySelector(".nav") as HTMLElement;
@@ -350,7 +356,7 @@ export function montarHero(raiz: HTMLElement): () => void {
   (window as any).synthra = { motor, get prog() { return prog; } };
 
   return () => {
-    vivo = false;
+    vivo = false; pararConfig();
     cancelAnimationFrame(raf);
     removeEventListener("resize", medir);
     removeEventListener("pointermove", onMove);

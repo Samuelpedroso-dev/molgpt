@@ -301,3 +301,47 @@ details.extra>summary:hover{color:var(--fg)}
 /* só o círculo da criação no centro */
 .viz canvas.visor,.viz .abas,.viz .controles,.viz .selo,.viz .legenda,.viz .avisoviz{display:none!important}
 #circulo{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
+
+/* dossiê, à direita do círculo */
+#dossie{display:block;position:absolute;right:18px;top:70px;width:356px;max-height:calc(100vh - 104px);z-index:5;overflow:auto;
+  background:rgba(6,6,9,.58);border:1px solid rgba(242,241,238,.09);border-radius:4px;
+  backdrop-filter:blur(18px) saturate(1.2);-webkit-backdrop-filter:blur(18px) saturate(1.2);
+  box-shadow:0 30px 80px rgba(0,0,0,.5);padding:16px 16px 18px;scrollbar-width:thin}
+#dossie.ocupado #d-abrir{opacity:.5;pointer-events:none}
+#dossie .secao{margin-top:14px}
+#dossie h5{font:400 10px var(--mono);letter-spacing:.24em;text-transform:uppercase;color:#9b7bff;font-weight:400;margin-bottom:6px}
+#dossie .secao p{font-size:12.5px;line-height:1.62;color:rgba(242,241,238,.82);white-space:pre-wrap}
+#dossie .aviso{margin-top:18px;border-top:1px solid var(--lin);padding-top:10px;font-size:10.5px;line-height:1.5}
+#afbox{display:grid;gap:2px;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--lin)}
+#afbox:empty{display:none}
+#afbox span{font:400 9px var(--mono);letter-spacing:.24em;text-transform:uppercase;color:var(--mut)}
+#afbox b{font:400 14px var(--mono);font-weight:400}
+#afbox i{font-style:normal;font:400 10px var(--mono);color:#2ee6d6}
+#afbox a{font:400 9px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--mut);text-decoration:none;border-bottom:1px solid var(--lin);justify-self:start;margin-top:4px}
+#d-fala{display:grid;gap:8px;max-height:230px;overflow:auto;margin-bottom:8px}
+#d-fala p{font-size:12.5px;line-height:1.55;padding:7px 9px;border-radius:3px}
+#d-fala .eu{background:rgba(255,255,255,.06);color:var(--fg)}
+#d-fala .ele{background:rgba(155,123,255,.09);color:rgba(242,241,238,.86);white-space:pre-wrap}
+#d-form{display:flex;gap:6px}
+#d-txt{flex:1;min-width:0;background:rgba(0,0,0,.45);border:1px solid rgba(242,241,238,.12);border-radius:2px;padding:8px 9px;font:12px var(--mono)}
+#d-txt:focus{outline:none;border-color:#3a3d44}
+/* configurações */
+#b-config{display:inline-flex;align-items:center;gap:7px}
+#b-config svg{flex:none}
+#config{margin:auto;width:min(420px,92vw);background:rgba(8,8,11,.96);border:1px solid rgba(242,241,238,.12);border-radius:4px;color:var(--fg);padding:26px;
+  backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+#config::backdrop{background:rgba(0,0,0,.72);backdrop-filter:blur(5px)}
+#config h3{font-weight:200;font-size:26px;letter-spacing:-.02em;margin-bottom:20px}
+#config .linha2{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-top:16px;font-size:13px;font-weight:300}
+#config .linha2 span{color:var(--mut)}
+#config select,#config input[type=range]{background:rgba(0,0,0,.5);border:1px solid rgba(242,241,238,.12);border-radius:2px;padding:6px 8px;font:12px var(--mono)}
+#config input[type=range]{padding:0;width:140px}
+#config .chave{display:flex;gap:6px;margin-top:8px}
+#config #c-key{flex:1;min-width:0;background:rgba(0,0,0,.5);border:1px solid rgba(242,241,238,.12);border-radius:2px;padding:8px 9px;font:12px var(--mono)}
+#config #c-key:focus{outline:none;border-color:#3a3d44}
+#config #c-clear{margin-top:8px;font-size:11px;padding:7px 12px}
+#config form{margin-top:24px;display:flex;justify-content:flex-end}
+@media(max-width:1180px){#dossie{position:fixed;left:18px;right:18px;top:auto;bottom:14px;width:auto;max-height:46vh}}
+@media(max-width:640px){#b-config span{display:none}}
+#d-chat{margin-top:20px;border-top:1px solid var(--lin);padding-top:14px}
+#dossie h4{margin-top:0}
