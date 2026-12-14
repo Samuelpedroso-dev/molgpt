@@ -7,6 +7,7 @@ import { digital } from "./engine/digital.js";
 import { buscarEstrutura, poseIlustrativa, Estrutura } from "./structure";
 import { Visor } from "./viewer";
 import { NAME } from "./brand";
+import { montarFundo } from "./cine/fundo";
 import { Vias, MolVia, RealVia, familiaDe } from "./vias";
 import { cenaConsola, MolEvento } from "./consola";
 import { lerPedido, atende, Pedido } from "./pedido";
@@ -388,6 +389,7 @@ export function montarBancada(raiz: HTMLElement): () => void {
     E.hist.unshift({ smiles, mol: { ...m, nasc: null }, ...st });
     if (E.hist.length > 14) E.hist.pop();
     E.atual = 0; desenhaTiras(); montaVias(); consSujo = true; void buscaReal(smiles);
+    dispatchEvent(new CustomEvent("synthra:mol", { detail: smiles }));
   }
   function desenhaTiras(): void {
     const alvo = $("tiras"); alvo.textContent = "";
@@ -827,7 +829,9 @@ export function montarBancada(raiz: HTMLElement): () => void {
   })();
   void carregaAlvo(0);
 
+  const pararFundo = montarFundo(raiz);
   return () => {
+    pararFundo();
     E.vivo = false; cancelAnimationFrame(raf); ro.disconnect(); disp.ro.disconnect(); graf.ro.disconnect(); visor.destruir(); gsap.killTweensOf("*");
   };
 }

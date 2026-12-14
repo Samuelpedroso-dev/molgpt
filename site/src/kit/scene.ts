@@ -107,8 +107,8 @@ export function createScene(
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
     ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = theme.bg;
-    ctx.fillRect(0, 0, geo.w, geo.h);
+    if (theme.bg === 'transparent') ctx.clearRect(0, 0, geo.w, geo.h);
+    else { ctx.fillStyle = theme.bg; ctx.fillRect(0, 0, geo.w, geo.h); }
     drawStage(t);
     drawCallouts(ctx, preset.callouts, t, resolve, theme);
     const s = stats(t);

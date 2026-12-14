@@ -2,7 +2,7 @@
 import type { Theme } from "./kit/types.ts";
 
 export const temaSynthra: Theme = {
-  bg: "#000000",
+  bg: "transparent",
   hud: "#060608",
   panel: "#0a0a0c",
   ring: "#08080a",
