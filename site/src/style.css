@@ -239,3 +239,8 @@ details.extra>summary:hover{color:var(--fg)}
 .lado details.extra>summary{padding:4px 0}
 .lado details.extra{margin-top:14px;padding-top:10px}
 .lado .barra{margin:2px 0 4px}
+
+/* estado da aba por classe, sem piscar na abertura */
+.aba-cons .selo,.aba-cons .controles,.aba-cons .legenda,.aba-cons #aviso,
+.aba-cons .topo .marca,.aba-cons .topo .estado{display:none !important}
+.aba-vias .selo,.aba-vias .controles,.aba-vias .legenda,.aba-vias #aviso{display:none !important}

@@ -133,7 +133,7 @@ function deBase64(b64: string): ArrayBuffer {
 
 export function montarBancada(raiz: HTMLElement): () => void {
   raiz.innerHTML = `
-  <div class="bancada">
+  <div class="bancada aba-cons">
     <header class="topo"><a class="marca" href="#">${NAME}</a>
       <span class="estado"><i id="ponto"></i><span id="estado">Loading</span></span>
       <a class="btn suave" href="#" style="padding:7px 14px;font-size:12px">Back</a></header>
@@ -683,18 +683,15 @@ export function montarBancada(raiz: HTMLElement): () => void {
   const viasT = tela("vias");
   function trocaAba(q: "est" | "vias" | "cons"): void {
     aba = q;
+    const r = raiz.querySelector(".bancada") as HTMLElement;
+    r.classList.remove("aba-est", "aba-vias", "aba-cons");
+    r.classList.add("aba-" + q);
     $("ab-est").classList.toggle("on", q === "est");
     $("ab-vias").classList.toggle("on", q === "vias");
     $("ab-cons").classList.toggle("on", q === "cons");
     ($("visor") as HTMLCanvasElement).hidden = q !== "est";
     ($("vias") as HTMLCanvasElement).hidden = q !== "vias";
     ($("consola") as HTMLCanvasElement).hidden = q !== "cons";
-    $("aviso").style.display = q === "est" ? "" : "none";
-    (raiz.querySelector(".selo") as HTMLElement).style.display = q === "cons" ? "none" : "";
-    (raiz.querySelector(".controles") as HTMLElement).style.display = q === "cons" ? "none" : "";
-    (raiz.querySelector(".topo .marca") as HTMLElement).style.display = q === "cons" ? "none" : "";
-    (raiz.querySelector(".topo .estado") as HTMLElement).style.display = q === "cons" ? "none" : "";
-    $("legenda0").style.display = q === "est" ? "" : "none";
     viaSujo = true; consSujo = true;
   }
   $("ab-est").addEventListener("click", () => trocaAba("est"));
@@ -704,6 +701,10 @@ export function montarBancada(raiz: HTMLElement): () => void {
 
   // ---- consola, o kit de eventos alimentado pela sessão ----
   const consCv = $<HTMLCanvasElement>("consola");
+  // em alta enquanto está parado, mais leve enquanto gira
+  const SUPER_PARADO = window.innerWidth > 1100 ? 1.9 : 1.3;
+  const SUPER_MOV = 1;
+  let consUlt = 0, movAntes = false, consPinta = true, consMov = false;
   function indiceAlvo(nomes: string[]): number {
     const gene = ALVOS[E.alvo]?.davis || "";
     let i = nomes.indexOf(gene);
@@ -732,7 +733,7 @@ export function montarBancada(raiz: HTMLElement): () => void {
       });
     }
     const r = consCv.getBoundingClientRect();
-    const d = Math.min(2, window.devicePixelRatio || 1);
+    const d = Math.min(2, window.devicePixelRatio || 1) * (consMov ? SUPER_MOV : SUPER_PARADO);
     cena = cenaConsola(consCv, lista, ALVOS[E.alvo]?.nome || "", Math.round(r.width * d), Math.round(r.height * d));
     consW = Math.round(r.width); consH = Math.round(r.height);
   }
@@ -757,7 +758,9 @@ export function montarBancada(raiz: HTMLElement): () => void {
     desenhaDisp(); desenhaGrafo();
     if (aba === "cons") {
       const r = consCv.getBoundingClientRect();
-      if (consSujo || Math.round(r.width) !== consW || Math.round(r.height) !== consH) { consSujo = false; montaConsola(); }
+      if (consSujo || Math.round(r.width) !== consW || Math.round(r.height) !== consH) {
+        consSujo = false; montaConsola(); consPinta = true;
+      }
       if (cena) {
         const dt = consT ? Math.min(.05, (agora - consT) / 1000) : .016;
         consT = agora;
@@ -767,7 +770,15 @@ export function montarBancada(raiz: HTMLElement): () => void {
         consR += Math.sign(falta) * Math.min(Math.abs(falta), taxa * dt);
         const v = consR * consR * (3 - 2 * consR);
         consQ += v;
-        cena.render(Math.floor(consQ) % cena.frames);
+        // a consola desenha a 30 quadros, de sobra para uma rotação lenta,
+        // e assim sobra tempo de processador para o resto da página
+        const mexendo = v > .001;
+        // troca de resolução só quando a rotação de fato começa ou termina
+        if (mexendo !== movAntes) { movAntes = mexendo; consMov = mexendo; consSujo = true; }
+        if ((mexendo && agora - consUlt >= 32) || consPinta) {
+          consUlt = agora; consPinta = false;
+          cena.render(Math.floor(consQ) % cena.frames);
+        }
       }
     }
     if (aba === "vias") {
