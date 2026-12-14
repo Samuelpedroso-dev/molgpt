@@ -4,7 +4,7 @@
 
 **A small GPT that writes molecules, running entirely in your browser, with every number measured on held out data.**
 
-[![Live demo](https://img.shields.io/badge/Live%20demo-open-D4AF37?style=for-the-badge&labelColor=0a0a0a)](https://molgpt.vercel.app)
+[![Live demo](https://img.shields.io/badge/Live%20demo-open-D4AF37?style=for-the-badge&labelColor=0a0a0a)](https://synthra-tau.vercel.app)
 [![Methods](https://img.shields.io/badge/Methods-METODOS.md-c9d1d9?style=for-the-badge&labelColor=0a0a0a)](METODOS.md)
 ![PyTorch](https://img.shields.io/badge/PyTorch-c9d1d9?style=for-the-badge&logo=pytorch&logoColor=0a0a0a&labelColor=0a0a0a)
 ![License](https://img.shields.io/badge/license-MIT-c9d1d9?style=for-the-badge&labelColor=0a0a0a)
@@ -17,7 +17,7 @@
 
 Synthra is a transformer with 819,328 parameters that writes molecules as SMILES strings, running entirely in the browser, plus three screening models that try to answer what the generator cannot, and the measurement of each one.
 
-The page lives at [molgpt.vercel.app](https://molgpt.vercel.app). Everything shown there is computed in your browser. There is no inference server.
+The page lives at [synthra-tau.vercel.app](https://synthra-tau.vercel.app). Every number the models produce is computed in your browser. There is no inference server. The only things fetched from outside are the protein structures from the RCSB and the real compound records from ChEMBL, both read only and both clearly marked on screen.
 
 What sets this repository apart from an ordinary replication is not the model, it is the measurement. The full methods, with splits, seeds and commands, are in **[METODOS.md](METODOS.md)** (written in Portuguese).
 
@@ -104,6 +104,26 @@ This model writes plausible molecules. The three screening models rank those mol
 
 No number in this repository is evidence that a molecule binds a protein, that it can be manufactured or that it is safe. Generating a molecule, predicting a property and discovering a biological intervention are three different levels of capability. This project is at the first, with measurement at the second.
 
+## The site and the lab
+
+The page at [synthra-tau.vercel.app](https://synthra-tau.vercel.app) is a Vite and TypeScript build that lives in `site/`. The opening is a particle field of 22,000 points that morphs between a Lorenz attractor, the attention lattice of this model, a molecule, a kinase, a cell and a DNA helix, with the scroll driven by a spring and the shapes connected by a link network of their own.
+
+Behind the `#bancada` route is the lab.
+
+**Write what you want.** The generator does not read text. It takes a temperature and a lipophilicity band. The box turns a request in plain Portuguese or English into those two controls, switches the target if a gene is named, and turns the rest into filters on mass, rings, synthesizability, toxicity and affinity. It then generates until a molecule fits, up to sixty tries.
+
+**Console.** The session is drawn as an event stream. Each molecule written is an event, each of the three screening models is a consumer that delivers or fails, and the kinase families are the groups. One full turn of the ring per molecule, in a different composition each time.
+
+**Pathways.** The selectivity profile across the 442 kinases of the Davis panel, grouped by family, each fibre weighted by the affinity this model predicts, routed through the family node rather than drawn straight, which is hierarchical edge bundling.
+
+**Grounded in real data.** When a molecule is written, the lab queries [ChEMBL](https://www.ebi.ac.uk/chembl/) at the EMBL-EBI for real compounds similar to it, and brings back their names, clinical phase, year of approval and the measured activities against the chosen target. The model writes the molecule; those numbers were measured in a laboratory by someone else.
+
+**Structure.** The protein is fetched from the RCSB at runtime, the pocket is the residues within 4.5 angstroms of the reference ligand, and the pose of the generated molecule is labelled on screen as an illustration, because this model does not compute binding.
+
+## Credits
+
+The session console uses [pretty-events](https://github.com/MoulikRT/pretty-events) by Moulik Agarwal, MIT licence, vendored in `site/src/kit` with its licence kept alongside.
+
 ## Repository map
 
 | path | what it is |
@@ -116,6 +136,7 @@ No number in this repository is evidence that a molecule binds a protein, that i
 | `estudo/` | generator training and failure diagnosis |
 | `molgpt/` | chemistry package, splits, metrics and baselines |
 | `METODOS.md` | splits, seeds, metrics and commands |
+| `site/` | the Vite and TypeScript site, the opening and the lab |
 
 ## License
 
