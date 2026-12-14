@@ -244,3 +244,11 @@ details.extra>summary:hover{color:var(--fg)}
 .aba-cons .selo,.aba-cons .controles,.aba-cons .legenda,.aba-cons #aviso,
 .aba-cons .topo .marca,.aba-cons .topo .estado{display:none !important}
 .aba-vias .selo,.aba-vias .controles,.aba-vias .legenda,.aba-vias #aviso{display:none !important}
+
+.viz canvas.corpo{position:absolute;inset:0;width:100%;height:100%;cursor:ns-resize}
+.aba-corpo .selo,.aba-corpo .controles,.aba-corpo .legenda,.aba-corpo #aviso{display:none !important}
+.modos,.niveis{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.modos button,.niveis button{flex:1 1 auto;min-width:40px;background:#0a0a0c;border:1px solid var(--lin);
+  border-radius:5px;color:var(--mut);font:11px var(--mono);padding:6px 4px;cursor:pointer;transition:all .2s}
+.modos button:hover,.niveis button:hover{color:var(--fg);border-color:#3a3d44}
+.modos button[aria-pressed=true],.niveis button[aria-pressed=true]{background:var(--fg);color:#07080a;border-color:var(--fg)}

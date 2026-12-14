@@ -10,6 +10,7 @@ import { NAME } from "./brand";
 import { Vias, MolVia, RealVia, familiaDe } from "./vias";
 import { cenaConsola, MolEvento } from "./consola";
 import { lerPedido, atende, Pedido } from "./pedido";
+import { Corpo, MODOS, Modo, MolDes } from "./corpo";
 import type { Scene } from "./kit/types.ts";
 import { parecidas, alvoDe, atividades, linkMol, rotuloFase, Achado, Atividade } from "./rag";
 
@@ -167,6 +168,13 @@ export function montarBancada(raiz: HTMLElement): () => void {
         <div class="linha"><span>Heavy atoms</span><b id="p-at">&mdash;</b></div>
         <div class="linha"><span>Donors, acceptors</span><b id="p-h">&mdash;</b></div>
       </details>
+      <details class="extra" id="d-corpo"><summary>Where it acts in the body</summary>
+        <p class="nota">Molecules kept by a written request land in the internal bank. Pick one and watch where it goes.</p>
+        <div class="campo"><select id="banco" aria-label="Molecule from the bank"></select></div>
+        <div class="campo"><label>Binding mode</label><div class="modos" id="modos"></div></div>
+        <p class="nota" id="modo-txt"></p>
+        <div class="campo"><div class="niveis" id="niveis"></div></div>
+      </details>
       <details class="extra"><summary>Where it acts</summary>
         <div id="atua"><p class="nota">Generate a molecule to see the pocket.</p></div>
       </details>
@@ -191,7 +199,8 @@ export function montarBancada(raiz: HTMLElement): () => void {
         <canvas class="visor" id="visor" aria-label="3D protein structure" hidden></canvas>
         <canvas class="visor vias" id="vias" aria-label="Pathways between molecules and real compounds" hidden></canvas>
         <canvas class="visor consola" id="consola" aria-label="Session console"></canvas>
-        <div class="abas"><button class="aba on" id="ab-cons">Console</button><button class="aba" id="ab-est">Structure</button><button class="aba" id="ab-vias">Pathways</button></div>
+        <canvas class="visor corpo" id="corpo" aria-label="Where the molecule acts in the body" hidden></canvas>
+        <div class="abas"><button class="aba on" id="ab-cons">Console</button><button class="aba" id="ab-est">Structure</button><button class="aba" id="ab-vias">Pathways</button><button class="aba" id="ab-corpo">Body</button></div>
         <div class="selo"><b id="s-nome">Choose a target</b><span id="s-sub"></span></div>
         <div class="controles"><button class="btn suave" id="b-bolso" disabled>Go to pocket</button><button class="btn suave" id="b-tudo" disabled>Show all</button></div>
         <p class="avisoviz" id="aviso"></p>
@@ -203,9 +212,12 @@ export function montarBancada(raiz: HTMLElement): () => void {
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => raiz.querySelector("#" + id) as T;
   const visor = new Visor($<HTMLCanvasElement>("visor"));
   const vias = new Vias();
+  const corpo = new Corpo();
+  interface NoBanco { smiles: string; mol: MolDes; pedido: string | null }
+  const banco: NoBanco[] = [];
   const ragMap = new Map<string, Achado[] | null>();
   const ativMap = new Map<string, Atividade[] | null>();
-  let viaAceso = -1, aba: "est" | "vias" | "cons" = "cons";
+  let viaAceso = -1, aba: "est" | "vias" | "cons" | "corpo" = "cons";
   let cena: Scene | null = null, consSujo = true, consW = 0, consH = 0, consQ = 0;
   // rampa da rotação: sobe em 0,9 s ao começar a escrever e desce em 1,5 s ao parar
   let consR = 0, consT = 0;
@@ -388,6 +400,9 @@ export function montarBancada(raiz: HTMLElement): () => void {
     E.hist.unshift({ smiles, mol: { ...m, nasc: null }, ...st });
     if (E.hist.length > 14) E.hist.pop();
     E.atual = 0; desenhaTiras(); montaVias(); consSujo = true; void buscaReal(smiles);
+    banco.unshift({ smiles, mol: { atoms: m.atoms, bonds: m.bonds, pos: m.pos }, pedido: null });
+    if (banco.length > 24) banco.pop();
+    pintaBanco();
   }
   function desenhaTiras(): void {
     const alvo = $("tiras"); alvo.textContent = "";
@@ -446,7 +461,9 @@ export function montarBancada(raiz: HTMLElement): () => void {
           mw: st.mw, sas: st.sas, toxP: st.toxP, afP: afPercentil(st.u), aneis: prop.aneis,
         });
         if (serve) {
-          $("pedido-lido").textContent = `Found one after ${pedTent} ${pedTent === 1 ? "try" : "tries"}.`;
+          if (banco[0]) banco[0].pedido = ($("pedido") as HTMLTextAreaElement).value.trim();
+          pintaBanco();
+          $("pedido-lido").textContent = `Found one after ${pedTent} ${pedTent === 1 ? "try" : "tries"}. Kept in the bank.`;
           setEstado("Found", false); pedido = null;
         } else if (pedTent < MAXTENT) {
           setEstado(`Searching, try ${pedTent}`, true);
@@ -680,8 +697,48 @@ export function montarBancada(raiz: HTMLElement): () => void {
     }
   }
 
+  const corpoT = tela("corpo");
+  function pintaBanco(): void {
+    const sel = $<HTMLSelectElement>("banco");
+    const antes = sel.value;
+    sel.innerHTML = banco.length
+      ? banco.map((b, i) => `<option value="${i}">${b.pedido ? "\u25cf " : ""}${b.smiles.slice(0, 34)}</option>`).join("")
+      : '<option value="-1">nothing in the bank yet</option>';
+    if (antes && Number(antes) < banco.length) sel.value = antes;
+    aplicaBanco();
+  }
+  function aplicaBanco(): void {
+    const i = Number($<HTMLSelectElement>("banco").value);
+    const b = banco[i];
+    corpo.mol = b ? b.mol : null;
+    corpo.alvo = ALVOS[E.alvo]?.davis || "ABL1";
+  }
+  $("banco").addEventListener("change", aplicaBanco);
+  $("modos").innerHTML = MODOS.map(m => `<button data-m="${m.id}" aria-pressed="${m.id === "I"}">${m.nome.replace("Type ", "")}</button>`).join("");
+  $("modos").addEventListener("click", ev => {
+    const b = (ev.target as HTMLElement).closest("button") as HTMLButtonElement | null;
+    if (!b) return;
+    corpo.modo = b.dataset.m as Modo;
+    [...$("modos").children].forEach(c => c.setAttribute("aria-pressed", String(c === b)));
+    $("modo-txt").textContent = MODOS.find(m => m.id === corpo.modo)!.linha;
+  });
+  $("modo-txt").textContent = MODOS[0].linha;
+  $("niveis").innerHTML = ["Body", "Pathway", "Cell"].map((n, i) => `<button data-z="${i}" aria-pressed="${i === 0}">${n}</button>`).join("");
+  $("niveis").addEventListener("click", ev => {
+    const b = (ev.target as HTMLElement).closest("button") as HTMLButtonElement | null;
+    if (!b) return;
+    corpo.zoom = Number(b.dataset.z);
+    [...$("niveis").children].forEach(c => c.setAttribute("aria-pressed", String(c === b)));
+    if (aba !== "corpo") trocaAba("corpo");
+  });
+  corpoT.cv.addEventListener("wheel", ev => {
+    ev.preventDefault();
+    corpo.zoom = Math.max(0, Math.min(2, corpo.zoom + (ev.deltaY > 0 ? -1 : 1)));
+    [...$("niveis").children].forEach((c, i) => c.setAttribute("aria-pressed", String(i === corpo.zoom)));
+  }, { passive: false });
+
   const viasT = tela("vias");
-  function trocaAba(q: "est" | "vias" | "cons"): void {
+  function trocaAba(q: "est" | "vias" | "cons" | "corpo"): void {
     aba = q;
     const r = raiz.querySelector(".bancada") as HTMLElement;
     r.classList.remove("aba-est", "aba-vias", "aba-cons");
@@ -689,14 +746,17 @@ export function montarBancada(raiz: HTMLElement): () => void {
     $("ab-est").classList.toggle("on", q === "est");
     $("ab-vias").classList.toggle("on", q === "vias");
     $("ab-cons").classList.toggle("on", q === "cons");
+    $("ab-corpo").classList.toggle("on", q === "corpo");
     ($("visor") as HTMLCanvasElement).hidden = q !== "est";
     ($("vias") as HTMLCanvasElement).hidden = q !== "vias";
     ($("consola") as HTMLCanvasElement).hidden = q !== "cons";
+    ($("corpo") as HTMLCanvasElement).hidden = q !== "corpo";
     viaSujo = true; consSujo = true;
   }
   $("ab-est").addEventListener("click", () => trocaAba("est"));
   $("ab-vias").addEventListener("click", () => trocaAba("vias"));
   $("ab-cons").addEventListener("click", () => trocaAba("cons"));
+  $("ab-corpo").addEventListener("click", () => trocaAba("corpo"));
   trocaAba("cons");
 
   // ---- consola, o kit de eventos alimentado pela sessão ----
@@ -780,6 +840,11 @@ export function montarBancada(raiz: HTMLElement): () => void {
           cena.render(Math.floor(consQ) % cena.frames);
         }
       }
+    }
+    if (aba === "corpo") {
+      const dt = Math.min(.05, (agora - (consT || agora)) / 1000);
+      corpo.passo(dt || .016);
+      corpo.desenhar(corpoT.c, corpoT.w, corpoT.h, agora);
     }
     if (aba === "vias") {
       if (viaSujo || viasT.w !== viaW || viasT.h !== viaH) {
