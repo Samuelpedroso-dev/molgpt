@@ -244,3 +244,11 @@ details.extra>summary:hover{color:var(--fg)}
 .aba-cons .selo,.aba-cons .controles,.aba-cons .legenda,.aba-cons #aviso,
 .aba-cons .topo .marca,.aba-cons .topo .estado{display:none !important}
 .aba-vias .selo,.aba-vias .controles,.aba-vias .legenda,.aba-vias #aviso{display:none !important}
+
+/* o painel não encosta na linha de fases do kit */
+.lado{top:116px;max-height:calc(100vh - 150px)}
+/* barra de rolagem some, com um esmaecido no pé para avisar que tem mais */
+.lado{scrollbar-width:none;-ms-overflow-style:none}
+.lado::-webkit-scrollbar{width:0;height:0}
+.lado::after{content:"";position:sticky;bottom:-18px;left:0;display:block;height:34px;margin:0 -16px -18px;
+  background:linear-gradient(transparent,rgba(7,7,9,.92));pointer-events:none}

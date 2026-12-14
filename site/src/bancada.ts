@@ -417,6 +417,10 @@ export function montarBancada(raiz: HTMLElement): () => void {
 
   // ---- generation ----
   function comeca(): void {
+    feitio++;
+    cicloAte = performance.now() + VOLTA;
+    giroCheio = false;
+    consSujo = true;
     if (!E.modelo) return;
     E.gen = E.modelo.fluxo({ temp: E.temp, faixaLogP: E.faixa, maxTokens: 110 });
     E.smiles = ""; E.mol = null; E.nasc = []; E.novo = -1; E.gerando = true; E.atual = -1;
@@ -702,9 +706,12 @@ export function montarBancada(raiz: HTMLElement): () => void {
   // ---- consola, o kit de eventos alimentado pela sessão ----
   const consCv = $<HTMLCanvasElement>("consola");
   // em alta enquanto está parado, mais leve enquanto gira
-  const SUPER_PARADO = window.innerWidth > 1100 ? 1.9 : 1.3;
+  const SUPER_PARADO = window.innerWidth > 1100 ? 2.4 : 1.5;
   const SUPER_MOV = 1;
   let consUlt = 0, movAntes = false, consPinta = true, consMov = false;
+  // cada molécula roda uma volta inteira do anel, de 4,2 s, antes da próxima
+  const VOLTA = 4200;
+  let cicloAte = 0, giroCheio = true, feitio = 0;
   function indiceAlvo(nomes: string[]): number {
     const gene = ALVOS[E.alvo]?.davis || "";
     let i = nomes.indexOf(gene);
@@ -734,7 +741,7 @@ export function montarBancada(raiz: HTMLElement): () => void {
     }
     const r = consCv.getBoundingClientRect();
     const d = Math.min(2, window.devicePixelRatio || 1) * (consMov ? SUPER_MOV : SUPER_PARADO);
-    cena = cenaConsola(consCv, lista, ALVOS[E.alvo]?.nome || "", Math.round(r.width * d), Math.round(r.height * d));
+    cena = cenaConsola(consCv, lista, ALVOS[E.alvo]?.nome || "", Math.round(r.width * d), Math.round(r.height * d), feitio);
     consW = Math.round(r.width); consH = Math.round(r.height);
   }
   viasT.cv.addEventListener("mousemove", ev => {
@@ -764,8 +771,10 @@ export function montarBancada(raiz: HTMLElement): () => void {
       if (cena) {
         const dt = consT ? Math.min(.05, (agora - consT) / 1000) : .016;
         consT = agora;
-        const alvo = E.gerando ? 1 : 0;
-        const taxa = E.gerando ? 1 / .9 : 1 / 1.5;
+        giroCheio = agora >= cicloAte;
+        const rodando = E.gerando || !giroCheio;
+        const alvo = rodando ? 1 : 0;
+        const taxa = rodando ? 1 / .9 : 1 / 1.5;
         const falta = alvo - consR;
         consR += Math.sign(falta) * Math.min(Math.abs(falta), taxa * dt);
         const v = consR * consR * (3 - 2 * consR);
@@ -792,7 +801,7 @@ export function montarBancada(raiz: HTMLElement): () => void {
       E.hoverVisto = E.hover;
       [...$("tiras").children].forEach((b, k) => b.setAttribute("data-hover", String(k === E.hover)));
     }
-    if (!E.gerando && E.seq && E.modelo && E.fim && agora - E.fim > 2200) comeca();
+    if (!E.gerando && E.seq && E.modelo && E.fim && giroCheio && agora - E.fim > 700) comeca();
   }
   raf = requestAnimationFrame(laco);
 

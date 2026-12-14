@@ -17,9 +17,11 @@ export interface MolEvento {
 }
 
 const TRIAGENS = ["SynthScore", "Tox21Alert", "DavisAffinity", "ChEMBLLookup"];
+// cada molécula ganha uma composição diferente
+const HEROIS = ["orbit", "arc", "arc-right"] as const;
 
 export function cenaConsola(
-  cv: HTMLCanvasElement, mols: MolEvento[], alvoNome: string, W: number, H: number,
+  cv: HTMLCanvasElement, mols: MolEvento[], alvoNome: string, W: number, H: number, feitio = 0,
 ): Scene | null {
   if (!mols.length || W < 40 || H < 40) return null;
   const dur = Math.max(8, Math.min(26, mols.length * 1.6));
@@ -79,7 +81,7 @@ export function cenaConsola(
   try {
     return createScene(cv, {
       preset, theme: temaSynthra, width: Math.round(W), height: Math.round(H),
-      fps: 60, hero: "orbit", panels: "auto", seed: 11, inset: "26,24,26,252",
+      fps: 60, hero: HEROIS[feitio % HEROIS.length], panels: "auto", seed: 11 + feitio * 7, inset: "26,24,26,252",
     });
   } catch {
     return null;
