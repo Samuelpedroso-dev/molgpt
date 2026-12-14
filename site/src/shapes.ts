@@ -391,6 +391,7 @@ export function atrator(n: number): Forma {
   }
   const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, cz = (z0 + z1) / 2;
   const esc = Math.min(2.85 / (x1 - x0), 2.35 / (y1 - y0), 1.9 / (z1 - z0));
+  (f as any).lorenz = [cx, cy, cz, esc];
   for (let i = 0; i < n; i++) {
     f.p[i * 3] = (bruto[i * 3] - cx) * esc + gauss() * .006;
     f.p[i * 3 + 1] = (bruto[i * 3 + 1] - cy) * esc + gauss() * .006;

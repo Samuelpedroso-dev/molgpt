@@ -283,3 +283,21 @@ details.extra>summary:hover{color:var(--fg)}
 .inset{background:rgba(6,6,9,.6)!important;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-color:rgba(242,241,238,.1)!important}
 .inset .smi .cur{background:#2ee6d6!important}
 .palco h1 .grad{background:none;-webkit-text-fill-color:currentColor}
+
+/* abertura */
+#abertura{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;background:transparent}
+#abertura h2{font-weight:200;font-size:clamp(44px,9vw,140px);letter-spacing:.32em;margin-right:-.32em;overflow:hidden;line-height:1.1}
+#abertura h2 i{display:inline-block;font-style:normal}
+#abertura .fio{width:min(420px,60vw);height:1px;background:var(--grad);margin:22px 0 18px;transform-origin:center}
+#abertura p{font:400 10px var(--mono);letter-spacing:.5em;text-transform:uppercase;color:var(--mut)}
+/* cursor próprio */
+.cursorProprio,.cursorProprio *{cursor:none!important}
+#cursor{position:fixed;left:0;top:0;z-index:50;pointer-events:none;mix-blend-mode:difference;transition:opacity .3s}
+#cursor i{position:fixed;left:0;top:0;border-radius:50%;pointer-events:none}
+#cursor .anel{width:34px;height:34px;margin:-17px 0 0 -17px;border:1px solid rgba(255,255,255,.85)}
+#cursor .miolo{width:4px;height:4px;margin:-2px 0 0 -2px;background:#fff}
+#cursor.link .anel{background:rgba(255,255,255,.12)}
+
+/* só o círculo da criação no centro */
+.viz canvas.visor,.viz .abas,.viz .controles,.viz .selo,.viz .legenda,.viz .avisoviz{display:none!important}
+#circulo{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}

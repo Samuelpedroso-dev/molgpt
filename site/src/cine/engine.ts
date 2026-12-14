@@ -11,11 +11,18 @@ vec3 flow(vec3 p,float t){
 const SIM = `#version 300 es
 precision highp float;
 uniform sampler2D uPos,uVel,uTA,uTB;
-uniform float uTime,uDt,uMix,uScatter,uDust,uBoot,uPulse,uLife;
-uniform vec4 uMouse;
+uniform float uTime,uDt,uMix,uScatter,uDust,uBoot,uPulse,uLife,uFlowA,uFlowB;
+uniform vec4 uMouse,uLorenz,uBlast;
+uniform vec3 uMouseVel;
 layout(location=0) out vec4 oPos;
 layout(location=1) out vec4 oVel;
 ${HASH}
+// o atrator de Lorenz de verdade, na mesma escala da forma
+vec3 lorenz(vec3 p){
+  vec3 b=p/uLorenz.w+uLorenz.xyz; float x=b.x,z=b.y,y=b.z;
+  vec3 d=vec3(10.*(y-x), x*(28.-z)-y, x*y-8./3.*z);
+  return vec3(d.x,d.z,d.y)*uLorenz.w*.11;
+}
 void main(){
   ivec2 ij=ivec2(gl_FragCoord.xy); vec4 r=h4(vec2(ij));
   vec4 P=texelFetch(uPos,ij,0); vec3 p=P.xyz, v=texelFetch(uVel,ij,0).xyz;
@@ -26,12 +33,18 @@ void main(){
   vec3 D=(r.yzw-.5)*vec3(10.,6.,8.)+flow((r.yzw-.5)*3.,uTime*.04)*.35;
   float kd=clamp((uDust-r.y*.4)/.6,0.,1.); kd=kd*kd*(3.-2.*kd);
   tg=mix(tg,D,kd);
-  if(uBoot>.5){p=tg;v=vec3(0);}
+  // abertura, tudo nasce de um ponto de luz e explode
+  if(uBoot>1.5){vec3 d0=normalize(r.yzw-.5+1e-4); p=d0*.015; v=d0*(.8+r.x*2.2)+vec3(0,0,r.y-.5);}
+  else if(uBoot>.5){p=tg;v=vec3(0);}
   float sc=sin(3.14159*k)*uScatter+uPulse*(.4+r.z);
-  vec3 acc=(tg-p)*18.-v*6.5;
+  vec3 spring=(tg-p)*18.-v*6.5;
+  float fl=mix(uFlowA,uFlowB,k)*(1.-kd);
+  vec3 acc=mix(spring,(lorenz(p)-v)*4.+(tg-p)*1.4,fl);
   acc+=flow(p*1.5+r.w,uTime*.25)*(uLife*(.1+r.y*.2)+sc*7.)*(.4+r.y);
   vec3 d=p-uMouse.xyz; float m=exp(-dot(d,d)*10.)*abs(uMouse.w);
-  if(uMouse.w>0.) acc+=normalize(d+1e-4)*m*16.;
+  acc+=uMouseVel*exp(-dot(d,d)*6.)*9.;
+  vec3 db=p-uBlast.xyz; acc+=normalize(db+1e-4)*exp(-dot(db,db)*2.5)*uBlast.w*60.*(.5+r.y);
+  if(uMouse.w>0.) acc+=(normalize(d+1e-4)*14.+cross(vec3(0,0,1),d)*10.)*m;
   else acc+=(-d*9.+cross(vec3(0,1,0),d)*15.)*m;
   v+=acc*uDt; p+=v*uDt;
   if(any(isnan(p))||length(p)>12.){p=tg;v=vec3(0);}
@@ -42,7 +55,7 @@ void main(){
 const DRAW_VS = `#version 300 es
 precision highp float;
 uniform sampler2D uPos,uVel;
-uniform mat4 uVP; uniform float uFocus,uAperture,uPx,uGain,uTime;
+uniform mat4 uVP; uniform float uFocus,uAperture,uPx,uGain,uTime; uniform vec4 uLight;
 uniform vec3 uPal[11];
 out vec3 vCol; out float vSoft;
 ${HASH}
@@ -61,7 +74,9 @@ void main(){
   float tw=.55+.45*sin(r.z*6.283+uTime*(1.1+r.y*2.6));
   float spd=length(v);
   c=mix(c,vec3(1),clamp(spd*.08,0.,.6));
-  float energy=(.35+tw*.75+spd*.15)*max(sharp*sharp,1.)/(gl_PointSize*gl_PointSize);
+  vec3 dl=P.xyz-uLight.xyz; float lit=exp(-dot(dl,dl)*7.)*uLight.w;
+  c=mix(c,vec3(1.,.97,.92),lit*.6);
+  float energy=(1.+lit*2.5)*(.35+tw*.75+spd*.15)*max(sharp*sharp,1.)/(gl_PointSize*gl_PointSize);
   vCol=c*energy*uGain*smoothstep(.15,.6,w);
   vSoft=clamp(coc*2.5,0.,1.);
 }`;
@@ -144,7 +159,7 @@ export class Cine {
     gl.viewport(0, 0, this.size, this.size); gl.disable(gl.BLEND);
     gl.useProgram(this.sim); gl.bindVertexArray(this.vao);
     ['uPos', 'uVel', 'uTA', 'uTB'].forEach((n, i) => gl.uniform1i(this.u(this.sim, n), i));
-    this.set(this.sim, { uTime: o.time, uDt: o.dt, uMix: o.mix, uScatter: o.scatter ?? 1, uDust: o.dust ?? 0, uPulse: o.pulse ?? 0, uLife: o.life ?? 1, uBoot: this.boot ? 1 : 0, uMouse: o.mouse });
+    this.set(this.sim, { uFlowA: o.flowA ?? 0, uFlowB: o.flowB ?? 0, uLorenz: o.lorenz ?? [0, 0, 0, 1], uBlast: o.blast ?? [0, 0, 0, 0], uMouseVel: o.mouseVel ?? [0, 0, 0], uTime: o.time, uDt: o.dt, uMix: o.mix, uScatter: o.scatter ?? 1, uDust: o.dust ?? 0, uPulse: o.pulse ?? 0, uLife: o.life ?? 1, uBoot: this.boot ? (o.burst ? 2 : 1) : 0, uMouse: o.mouse });
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.enable(gl.BLEND); this.boot = false; this.cur = 1 - this.cur;
   }
@@ -160,7 +175,7 @@ export class Cine {
     gl.useProgram(this.drawP); gl.bindVertexArray(this.vao);
     gl.uniform1i(this.u(this.drawP, 'uPos'), 0); gl.uniform1i(this.u(this.drawP, 'uVel'), 1);
     gl.uniform3fv(this.u(this.drawP, 'uPal[0]'), o.palette);
-    this.set(this.drawP, { uVP: o.vp, uFocus: o.focus, uAperture: o.aperture, uPx: this.canvas.height, uGain: o.gain, uTime: o.time });
+    this.set(this.drawP, { uVP: o.vp, uFocus: o.focus, uAperture: o.aperture, uPx: this.canvas.height, uGain: o.gain, uTime: o.time, uLight: o.light ?? [0, 0, 0, 0] });
     gl.blendFunc(gl.ONE, gl.ONE);
     gl.drawArrays(gl.POINTS, 0, this.drawCount);
   }

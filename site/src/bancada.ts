@@ -8,6 +8,7 @@ import { buscarEstrutura, poseIlustrativa, Estrutura } from "./structure";
 import { Visor } from "./viewer";
 import { NAME } from "./brand";
 import { montarFundo } from "./cine/fundo";
+import { montarCirculo, Feita } from "./cine/circulo";
 import { Vias, MolVia, RealVia, familiaDe } from "./vias";
 import { cenaConsola, MolEvento } from "./consola";
 import { lerPedido, atende, Pedido } from "./pedido";
@@ -192,6 +193,7 @@ export function montarBancada(raiz: HTMLElement): () => void {
         <canvas class="visor" id="visor" aria-label="3D protein structure" hidden></canvas>
         <canvas class="visor vias" id="vias" aria-label="Pathways between molecules and real compounds" hidden></canvas>
         <canvas class="visor consola" id="consola" aria-label="Session console"></canvas>
+        <canvas class="circulo" id="circulo" aria-label="Creation circle, the molecule being written and how it was screened"></canvas>
         <div class="abas"><button class="aba on" id="ab-cons">Console</button><button class="aba" id="ab-est">Structure</button><button class="aba" id="ab-vias">Pathways</button></div>
         <div class="selo"><b id="s-nome">Choose a target</b><span id="s-sub"></span></div>
         <div class="controles"><button class="btn suave" id="b-bolso" disabled>Go to pocket</button><button class="btn suave" id="b-tudo" disabled>Show all</button></div>
@@ -426,6 +428,7 @@ export function montarBancada(raiz: HTMLElement): () => void {
     if (!E.modelo) return;
     E.gen = E.modelo.fluxo({ temp: E.temp, faixaLogP: E.faixa, maxTokens: 110 });
     E.smiles = ""; E.mol = null; E.nasc = []; E.novo = -1; E.gerando = true; E.atual = -1;
+    dispatchEvent(new CustomEvent("synthra:inicio"));
     $("smi").innerHTML = '<span class="cur"></span>';
     limpaTriagem(); chips("Writing", null); setEstado("Generating live", true);
     ($("gerar") as HTMLButtonElement).disabled = true; visor.definirMolecula(null);
@@ -467,6 +470,7 @@ export function montarBancada(raiz: HTMLElement): () => void {
     }
     const { sim } = r.value as { sim: string };
     E.smiles += sim;
+    dispatchEvent(new CustomEvent("synthra:escrita", { detail: E.smiles }));
     const antes = E.mol ? E.mol.atoms.length : 0;
     const m = monta(E.smiles, E.mol, 34);
     for (let i = antes; i < m.atoms.length; i++) E.nasc[i] = agora;
@@ -758,6 +762,18 @@ export function montarBancada(raiz: HTMLElement): () => void {
   });
   gsap.from(raiz.querySelector(".viz .abas"), { opacity: 0, y: 14, duration: .6, ease: "power3.out", delay: .3 });
 
+  const CONSOLA = false as boolean;
+  // o laboratório agora mostra só o círculo da criação
+  const circ = montarCirculo($<HTMLCanvasElement>("circulo"));
+  const fundo = montarFundo(raiz);
+  const enquadra = () => { circ.medir(); fundo.enquadrar(circ.geo.cx, circ.geo.cy, circ.geo.R); };
+  enquadra(); addEventListener("resize", enquadra);
+  let feitas: Feita[] = [], chaveFeitas = "";
+  const fonte = () => {
+    const k = E.hist.length + (E.hist[0]?.smiles || "");
+    if (k !== chaveFeitas) { chaveFeitas = k; feitas = E.hist.map(g => ({ smiles: g.smiles, sas: g.sas, toxP: g.toxP, af: afPercentil(g.u) })); }
+    return { smiles: E.smiles, gerando: E.gerando, hist: feitas, alvo: ALVOS[E.alvo]?.davis || "", temp: E.temp };
+  };
   let raf = 0;
   function laco(agora: number): void {
     if (!E.vivo) return;
@@ -765,7 +781,9 @@ export function montarBancada(raiz: HTMLElement): () => void {
     if (E.gerando && E.gen && agora >= E.proxTok) { E.proxTok = agora + 30; passo(agora); }
     if (E.mol) desenha2D(mctx, mw, mh, E.mol, agora, E.gerando ? E.novo : -1, 26); else mctx.clearRect(0, 0, mw, mh);
     desenhaDisp(); desenhaGrafo();
-    if (aba === "cons") {
+    giroCheio = agora >= cicloAte;
+    circ.desenhar(agora, fonte());
+    if (CONSOLA && aba === "cons") {
       const r = consCv.getBoundingClientRect();
       if (consSujo || Math.round(r.width) !== consW || Math.round(r.height) !== consH) {
         consSujo = false; montaConsola(); consPinta = true;
@@ -829,9 +847,8 @@ export function montarBancada(raiz: HTMLElement): () => void {
   })();
   void carregaAlvo(0);
 
-  const pararFundo = montarFundo(raiz);
   return () => {
-    pararFundo();
+    fundo.parar(); removeEventListener("resize", enquadra);
     E.vivo = false; cancelAnimationFrame(raf); ro.disconnect(); disp.ro.disconnect(); graf.ro.disconnect(); visor.destruir(); gsap.killTweensOf("*");
   };
 }

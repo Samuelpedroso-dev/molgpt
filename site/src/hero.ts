@@ -1,7 +1,7 @@
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { atrator, transformador, celula, molecula, proteina, dna, pintar, Forma } from "./shapes";
-import { NAME } from "./brand";
+import { NAME, TAG } from "./brand";
 import { Cine, camera, project, mouseRay, hexes } from "./cine/engine";
 import { Cinema } from "./cine/fx";
 
@@ -47,6 +47,7 @@ const MARCAS: { txt: string; cor: number | null; alvo: [number, number, number] 
 
 const PAUSA = .34;
 // enquadramento de cada etapa, distância e inclinação da câmera
+const ABERTURA = [.2, .32, .28, .32, .38, .28];
 const PLANOS: [number, number, number][] = [[3.5, .1, -.25], [3.3, .06, .1], [3.15, .02, -.1], [3.3, .18, .3], [3.5, .14, -.2], [3.2, .05, .45]];
 
 export function montarHero(raiz: HTMLElement): () => void {
@@ -65,6 +66,8 @@ export function montarHero(raiz: HTMLElement): () => void {
 
   raiz.innerHTML = `
   <canvas id="fundo" aria-hidden="true"></canvas>
+  <div id="abertura" aria-hidden="true"><h2>${[...NAME].map(c => `<i>${c}</i>`).join("")}</h2><span class="fio"></span><p>${TAG}</p></div>
+  <div id="cursor" aria-hidden="true"><i class="anel"></i><i class="miolo"></i></div>
   <svg id="marcas" aria-hidden="true"></svg>
   <nav class="nav"><a class="marca" href="#"><i></i>${NAME}</a>
     <div class="acoes"><a class="btn suave" href="https://github.com/Samuelpedroso-dev/molgpt" target="_blank" rel="noopener">Method</a><a class="btn cheio" href="#bancada">Enter the lab</a></div></nav>
@@ -207,18 +210,43 @@ export function montarHero(raiz: HTMLElement): () => void {
   const corpoEl = raiz.querySelector(".corpo") as HTMLElement;
   const st2 = ScrollTrigger.create({ trigger: corpoEl, start: "top bottom", end: "top 15%", onUpdate: self => (poeira = self.progress) });
 
-  // mouse. Mover afasta as partículas e segurar cria um redemoinho
-  const rato = { nx: 0, ny: 0, px: 0, py: 0, forca: 0, preso: false, sx: 0, sy: 0 };
+  // mouse. Luz no cursor, rastro que arrasta a nuvem, segurar cria um redemoinho e clicar explode
+  const rato = { nx: 0, ny: 0, forca: 0, preso: false, visto: -1e9, blast: 0, bx: [0, 0, 0] as number[], mp: [0, 0, 0] as number[], vel: [0, 0, 0] as number[], clique: false };
+  const cursor = raiz.querySelector("#cursor") as HTMLElement;
+  const anel = cursor.querySelector(".anel") as HTMLElement, miolo = cursor.querySelector(".miolo") as HTMLElement;
+  const toque = matchMedia("(pointer: coarse)").matches;
+  if (toque) cursor.style.display = "none"; else document.documentElement.classList.add("cursorProprio");
+  const ax = gsap.quickTo(anel, "x", { duration: .45, ease: "power3.out" }), ay = gsap.quickTo(anel, "y", { duration: .45, ease: "power3.out" });
+  const mxq = gsap.quickTo(miolo, "x", { duration: .08 }), myq = gsap.quickTo(miolo, "y", { duration: .08 });
   const onMove = (e: PointerEvent) => {
     const nx = e.clientX / W * 2 - 1, ny = 1 - e.clientY / H * 2;
-    rato.forca = Math.min(1, rato.forca + Math.hypot(nx - rato.nx, ny - rato.ny) * 6);
-    rato.nx = nx; rato.ny = ny;
+    const v = Math.hypot(nx - rato.nx, ny - rato.ny);
+    rato.forca = Math.min(1, rato.forca + v * 5);
+    rato.nx = nx; rato.ny = ny; rato.visto = performance.now();
+    ax(e.clientX); ay(e.clientY); mxq(e.clientX); myq(e.clientY);
+    const sobre = !!(e.target as HTMLElement).closest?.("a,button");
+    gsap.to(anel, { scale: sobre ? 1.9 : 1 + Math.min(1.2, v * 30), duration: .5, ease: "power3.out", overwrite: "auto" });
+    cursor.classList.toggle("link", sobre);
   };
-  const onDown = (e: PointerEvent) => { if ((e.target as HTMLElement).closest("a,button")) return; rato.preso = true; };
-  const onUp = (e: PointerEvent) => { if (rato.preso) cine.shock(e.clientX / W, 1 - e.clientY / H, .7); rato.preso = false; };
+  const onDown = (e: PointerEvent) => {
+    if ((e.target as HTMLElement).closest("a,button")) return;
+    rato.preso = true; rato.clique = true;
+    gsap.to(anel, { scale: .55, duration: .3, ease: "power3.out", overwrite: "auto" });
+  };
+  const onUp = (e: PointerEvent) => {
+    if (!rato.preso) return;
+    rato.preso = false; rato.blast = 1; rato.bx = rato.mp.slice();
+    cine.shock(e.clientX / W, 1 - e.clientY / H, 1);
+    gsap.fromTo(anel, { scale: .55 }, { scale: 2.6, duration: .7, ease: "expo.out" });
+    gsap.to(anel, { scale: 1, duration: .8, delay: .5, ease: "power3.inOut" });
+  };
+  const onLeave = () => { cursor.style.opacity = "0"; };
+  const onEnter = () => { cursor.style.opacity = "1"; };
   addEventListener("pointermove", onMove);
   addEventListener("pointerdown", onDown);
   addEventListener("pointerup", onUp);
+  document.addEventListener("pointerleave", onLeave);
+  document.addEventListener("pointerenter", onEnter);
 
   // revelação e parallax das seções
   const revela: gsap.core.Tween[] = [];
@@ -235,11 +263,29 @@ export function montarHero(raiz: HTMLElement): () => void {
   });
 
   const sem = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const estado = { pulso: 0 };
+  const estado = { pulso: 0, intro: sem ? 1 : 0, aberto: sem };
+  const abertura = raiz.querySelector("#abertura") as HTMLElement;
+  const nav = raiz.querySelector(".nav") as HTMLElement;
+  if (sem) abertura.remove();
+  else {
+    gsap.set([nav, ".palco", "#marcas"], { opacity: 0 });
+    gsap.timeline()
+      .fromTo(abertura.querySelectorAll("h2 i"), { yPercent: 120, opacity: 0 }, { yPercent: 0, opacity: 1, duration: 1.1, ease: "expo.out", stagger: .06 })
+      .fromTo(abertura.querySelector(".fio"), { scaleX: 0 }, { scaleX: 1, duration: 1, ease: "expo.inOut" }, .2)
+      .fromTo(abertura.querySelector("p"), { opacity: 0, letterSpacing: "1em" }, { opacity: .7, letterSpacing: ".5em", duration: 1.2, ease: "power3.out" }, .5)
+      .to(abertura.querySelectorAll("h2 i"), { yPercent: -120, opacity: 0, duration: .6, ease: "power3.in", stagger: .03 }, 1.9)
+      .to(abertura.querySelectorAll(".fio,p"), { opacity: 0, duration: .5 }, 2)
+      .add(() => { estado.aberto = true; motor.boot = true; cine.shock(W < 760 ? .5 : .665, W < 760 ? .68 : .58, 1.4); }, 2.35)
+      .fromTo(estado, { intro: 0 }, { intro: 1, duration: 3.6, ease: "expo.out" }, 2.35)
+      .set(abertura, { display: "none" }, 2.9)
+      .to([nav, ".palco"], { opacity: 1, duration: 1.2, ease: "power2.out" }, 3.2)
+      .to("#marcas", { opacity: 1, duration: 1 }, 4.2);
+  }
   let prog = 0, vel = 0, etapa = -1, mx = 0, my = 0, chegou = -1;
   let raf = 0, antes = performance.now(), tempo = 0;
   function quadro(agora: number): void {
     const dt = Math.min(.04, (agora - antes) / 1000); antes = agora; tempo += dt;
+    if (!estado.aberto) { raf = requestAnimationFrame(quadro); return; }
     const alvo = scrollProg * (S - 1);
     if (sem) { prog = alvo; vel = 0; } else { vel += ((alvo - prog) * 90 - vel * 19) * dt; prog += vel * dt; }
     const s = Math.max(0, Math.min(S - 1, prog));
@@ -264,19 +310,25 @@ export function montarHero(raiz: HTMLElement): () => void {
     const yaw = yaw0 + (sem ? 0 : Math.sin(tempo * .085) * .36 + Math.sin(tempo * .031) * .1) + mx * .3 + Math.sin(Math.PI * e) * .5;
     const pitch = pitch0 + (sem ? 0 : Math.sin(tempo * .062) * .09) - my * .2;
     const largo = W >= 760;
-    const dist = dist0 * (1 + Math.sin(Math.PI * e) * .12) * (1 + poeira * .35);
+    const dist = dist0 * (1 + Math.sin(Math.PI * e) * .12) * (1 + poeira * .35) * (.55 + estado.intro * .45);
     const eye = [Math.sin(yaw) * Math.cos(pitch) * dist, Math.sin(pitch) * dist, Math.cos(yaw) * Math.cos(pitch) * dist];
     const aspect = W / H, k = (largo ? .335 : .32) * Math.min(W, H) / H;
     const fov = 2 * Math.atan(1 / (2 * k * dist0));
     const sx = (largo ? .33 : 0) * (1 - poeira), sy = (largo ? .16 : -.36) * (1 - poeira);
     const c = camera(eye, [0, 0, 0], Math.sin(tempo * .11) * .03, fov, aspect, sx, sy);
-    rato.forca *= .95;
+    rato.forca *= .95; rato.blast *= .88;
     const mp = mouseRay(c, eye, rato.nx, rato.ny, fov, aspect, dist, sx, sy);
+    rato.vel = (mp as number[]).map((v: number, q: number) => (rato.vel[q] * .7 + (v - rato.mp[q]) / Math.max(dt, .001) * .3));
+    rato.mp = mp;
+    const ativo = Math.max(0, 1 - (agora - rato.visto) / 2500);
 
-    motor.step({ time: tempo, dt, a: i, b: i + 1, mix: e, scatter: 1.1, dust: poeira, pulse: estado.pulso, life: 1, mouse: [...mp, rato.preso ? -1.1 : rato.forca] });
+    const lor = (formas[0] as any)?.lorenz;
+    motor.step({ time: tempo, dt, a: i, b: i + 1, mix: e, scatter: 1.1, dust: poeira, pulse: estado.pulso, life: 1, burst: true,
+      flowA: i === 0 && lor ? 1 : 0, flowB: 0, lorenz: lor ? [lor[0], lor[1], lor[2], lor[3]] : [0, 0, 0, 1],
+      mouse: [...mp, rato.preso ? -1.3 : rato.forca], mouseVel: rato.vel.map(v => Math.max(-3, Math.min(3, v)) * ativo), blast: [...rato.bx, rato.blast] });
     cine.begin();
     motor.fade(.42);
-    motor.draw({ vp: c.vp, focus: poeira > .5 ? 2.2 : dist, aperture: .45 + poeira * .5, gain: (leve ? .6 : .2) * (1 + poeira * 2) * (1 - Math.sin(Math.PI * e) * .55), time: tempo, palette: pal });
+    motor.draw({ light: [...mp, ativo * (rato.preso ? 1.6 : 1)], vp: c.vp, focus: poeira > .5 ? 2.2 : dist, aperture: (ABERTURA[i] + (ABERTURA[i + 1] - ABERTURA[i]) * e) + poeira * .5 + (1 - estado.intro) * .8, gain: (leve ? .6 : .2) * (1 + poeira * 2) * (1 - Math.sin(Math.PI * e) * .55), time: tempo, palette: pal });
     cine.end({ time: tempo, kick: Math.sin(Math.PI * e) * .25, voice: 0, aspect, mx: rato.nx * .5 + .5, my: rato.ny * .5 + .5 }, dt);
 
     // legendas acompanham a forma, e somem durante a viagem
@@ -304,6 +356,8 @@ export function montarHero(raiz: HTMLElement): () => void {
     removeEventListener("pointermove", onMove);
     removeEventListener("pointerdown", onDown);
     removeEventListener("pointerup", onUp);
+    document.removeEventListener("pointerleave", onLeave); document.removeEventListener("pointerenter", onEnter);
+    document.documentElement.classList.remove("cursorProprio");
     st.kill(); st2.kill();
     revela.forEach(r => { r.scrollTrigger?.kill(); r.kill(); });
     gsap.killTweensOf([etapaEl, tituloEl, subEl, contEl, estado]);
