@@ -21,7 +21,8 @@ ${HASH}
 vec3 lorenz(vec3 p){
   vec3 b=p/uLorenz.w+uLorenz.xyz; float x=b.x,z=b.y,y=b.z;
   vec3 d=vec3(10.*(y-x), x*(28.-z)-y, x*y-8./3.*z);
-  return vec3(d.x,d.z,d.y)*uLorenz.w*.11;
+  vec3 w=vec3(d.x,d.z,d.y)*uLorenz.w*.11; float l=length(w);
+  return l>1.3?w*1.3/l:w;
 }
 void main(){
   ivec2 ij=ivec2(gl_FragCoord.xy); vec4 r=h4(vec2(ij));
@@ -47,7 +48,7 @@ void main(){
   if(uMouse.w>0.) acc+=(normalize(d+1e-4)*14.+cross(vec3(0,0,1),d)*10.)*m;
   else acc+=(-d*9.+cross(vec3(0,1,0),d)*15.)*m;
   v+=acc*uDt; p+=v*uDt;
-  if(any(isnan(p))||length(p)>12.){p=tg;v=vec3(0);}
+  if(any(isnan(p))||length(p)>12.||(fl>.5&&length(p)>1.9)){p=tg;v=vec3(0);}
   float col=k<.5?A.w:B.w;
   if(kd>.5) col=r.z<.04?10.:floor(r.w*10.);
   oPos=vec4(p,col); oVel=vec4(v,0);
