@@ -79,7 +79,7 @@ export function cenaConsola(
   try {
     return createScene(cv, {
       preset, theme: temaSynthra, width: Math.round(W), height: Math.round(H),
-      fps: 60, hero: "orbit", panels: "auto", seed: 11, inset: "26,242,26,212",
+      fps: 60, hero: "orbit", panels: "auto", seed: 11, inset: "26,24,26,252",
     });
   } catch {
     return null;

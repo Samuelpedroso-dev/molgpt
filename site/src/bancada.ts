@@ -137,23 +137,54 @@ export function montarBancada(raiz: HTMLElement): () => void {
     <header class="topo"><a class="marca" href="#">${NAME}</a>
       <span class="estado"><i id="ponto"></i><span id="estado">Loading</span></span>
       <a class="btn suave" href="#" style="padding:7px 14px;font-size:12px">Back</a></header>
-    <aside class="lado" id="cartaoE"><button class="fecha" id="fe" aria-label="Collapse controls">&minus;</button>
-      <h4>Target</h4>
+    <aside class="lado" id="cartaoE">
       <div class="campo"><select id="alvo" aria-label="Target protein"></select></div>
-      <h4>Describe what you want</h4>
       <div class="campo">
         <textarea id="pedido" rows="3" placeholder="a small molecule, easy to make, low toxicity, two rings, for ABL1"></textarea>
         <button class="btn" id="b-pedido">Search for one</button>
         <p class="nota" id="pedido-lido"></p>
       </div>
-      <h4>Design</h4>
-      <div class="campo"><label>Temperature <b id="v-temp">0.80</b></label><input id="temp" type="range" min="0.4" max="1.1" step="0.05" value="0.8"></div>
-      <div class="campo"><label>Lipophilicity band <b id="v-faixa">2</b></label><div class="faixas" id="faixas"></div></div>
       <button class="btn cheio" id="gerar" disabled>Generate molecule</button>
       <button class="btn" id="seq" aria-pressed="false">Keep generating</button>
+      <div class="cartaoMol" id="inset"><div class="smi" id="smi"></div><canvas id="mol2d"></canvas></div>
+      <div id="chips"></div>
+      <div class="linha"><span>Formula</span><b id="p-form">&mdash;</b></div>
+      <div class="linha"><span>Mass</span><b id="p-mw">&mdash;</b></div>
+      <div class="linha"><span>Rings</span><b id="p-an">&mdash;</b></div>
+      <details class="extra"><summary>Design</summary>
+        <div class="campo"><label>Temperature <b id="v-temp">0.80</b></label><input id="temp" type="range" min="0.4" max="1.1" step="0.05" value="0.8"></div>
+        <div class="campo"><label>Lipophilicity band <b id="v-faixa">2</b></label><div class="faixas" id="faixas"></div></div>
+      </details>
+      <details class="extra" open><summary>Screening</summary>
+        <div class="linha"><span>Synthesizability</span><b id="t-sas">&mdash;</b></div><div class="barra"><i id="t-sasb"></i></div><p class="nota" id="t-sasn"></p>
+        <div class="linha"><span id="t-toxe">Toxicity alert</span><b id="t-tox">&mdash;</b></div><div class="barra"><i id="t-toxb"></i></div><p class="nota" id="t-toxn"></p>
+        <div class="linha"><span>Affinity percentile</span><b id="t-af">&mdash;</b></div><div class="barra"><i id="t-afb"></i></div><p class="nota" id="t-afp"></p><p class="nota" id="t-dom"></p>
+      </details>
+      <details class="extra"><summary>Grounding in real data</summary>
+        <div id="rag"><p class="nota">Generate a molecule to search ChEMBL.</p></div>
+      </details>
+      <details class="extra"><summary>More about the molecule</summary>
+        <div class="linha"><span>Heavy atoms</span><b id="p-at">&mdash;</b></div>
+        <div class="linha"><span>Donors, acceptors</span><b id="p-h">&mdash;</b></div>
+      </details>
+      <details class="extra"><summary>Where it acts</summary>
+        <div id="atua"><p class="nota">Generate a molecule to see the pocket.</p></div>
+      </details>
       <details class="extra"><summary>This session</summary>
-      <div class="tiras" id="tiras"></div><p class="vazio" id="vazio">Nothing yet.</p>
-      <div class="minigrafo"><span>Session graph</span><canvas id="grafo"></canvas></div></details>
+        <div class="tiras" id="tiras"></div><p class="vazio" id="vazio">Nothing yet.</p>
+        <div class="minigrafo"><span>Session graph</span><canvas id="grafo"></canvas></div>
+      </details>
+      <details class="extra"><summary>Candidate map</summary>
+        <div class="mapa">
+          <div class="cab"><span>Candidate map</span>
+            <label>X <select id="ax-x"></select></label><label>Y <select id="ax-y"></select></label>
+            <span class="dica2">color is toxicity alert, size is weight</span></div>
+          <canvas id="dispersao"></canvas><div class="dica-tip" id="tip"></div>
+        </div>
+      </details>
+      <details class="extra"><summary>Where each piece comes from</summary>
+        <div class="origem" id="origem"></div>
+      </details>
     </aside>
     <section class="centro">
       <div class="viz">
@@ -164,35 +195,9 @@ export function montarBancada(raiz: HTMLElement): () => void {
         <div class="selo"><b id="s-nome">Choose a target</b><span id="s-sub"></span></div>
         <div class="controles"><button class="btn suave" id="b-bolso" disabled>Go to pocket</button><button class="btn suave" id="b-tudo" disabled>Show all</button></div>
         <p class="avisoviz" id="aviso"></p>
-        <div class="inset" id="inset"><div class="smi" id="smi"></div><canvas id="mol2d"></canvas></div>
         <div class="legenda" id="legenda0"><div><i style="background:#5cffb0"></i>binding pocket</div><div><i style="background:#fff"></i>candidate molecule</div><div><i style="background:rgba(244,244,242,.5)"></i>protein</div></div>
       </div>
     </section>
-    <aside class="dir" id="cartaoD"><button class="fecha" id="fd" aria-label="Collapse details">&minus;</button>
-      <details class="extra"><summary>Where it acts</summary>
-      <div id="atua"><p class="nota">Generate a molecule to see the pocket.</p></div></details>
-      <h4>Molecule</h4>
-      <div id="chips"></div>
-      <div class="linha"><span>Formula</span><b id="p-form">&mdash;</b></div>
-      <div class="linha"><span>Mass</span><b id="p-mw">&mdash;</b></div>
-      <div class="linha"><span>Heavy atoms</span><b id="p-at">&mdash;</b></div>
-      <div class="linha"><span>Rings</span><b id="p-an">&mdash;</b></div>
-      <div class="linha"><span>Donors, acceptors</span><b id="p-h">&mdash;</b></div>
-      <h4>Screening</h4>
-      <div class="linha"><span>Synthesizability</span><b id="t-sas">&mdash;</b></div><div class="barra"><i id="t-sasb"></i></div><p class="nota" id="t-sasn"></p>
-      <div class="linha"><span id="t-toxe">Toxicity alert</span><b id="t-tox">&mdash;</b></div><div class="barra"><i id="t-toxb"></i></div><p class="nota" id="t-toxn"></p>
-      <div class="linha"><span>Affinity percentile</span><b id="t-af">&mdash;</b></div><div class="barra"><i id="t-afb"></i></div><p class="nota" id="t-afp"></p><p class="nota" id="t-dom"></p>
-      <h4>Grounding in real data</h4>
-      <div id="rag"><p class="nota">Generate a molecule to search ChEMBL.</p></div>
-      <div class="mapa">
-        <div class="cab"><span>Candidate map</span>
-          <label>X <select id="ax-x"></select></label><label>Y <select id="ax-y"></select></label>
-          <span class="dica2">color is toxicity alert, size is weight</span></div>
-        <canvas id="dispersao"></canvas><div class="dica-tip" id="tip"></div>
-      </div>
-      <details class="extra"><summary>Where each piece comes from</summary>
-      <div class="origem" id="origem"></div></details>
-    </aside>
   </div>`;
 
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => raiz.querySelector("#" + id) as T;
@@ -685,7 +690,6 @@ export function montarBancada(raiz: HTMLElement): () => void {
     ($("vias") as HTMLCanvasElement).hidden = q !== "vias";
     ($("consola") as HTMLCanvasElement).hidden = q !== "cons";
     $("aviso").style.display = q === "est" ? "" : "none";
-    (raiz.querySelector(".viz .inset") as HTMLElement).classList.toggle("alto", q === "cons");
     (raiz.querySelector(".selo") as HTMLElement).style.display = q === "cons" ? "none" : "";
     (raiz.querySelector(".controles") as HTMLElement).style.display = q === "cons" ? "none" : "";
     (raiz.querySelector(".topo .marca") as HTMLElement).style.display = q === "cons" ? "none" : "";
@@ -739,14 +743,7 @@ export function montarBancada(raiz: HTMLElement): () => void {
   viasT.cv.addEventListener("mouseleave", () => { viaAceso = -1; });
 
   // cartões flutuantes, entrada e recolher
-  function recolhe(cartao: HTMLElement, bt: HTMLElement): void {
-    const fechado = cartao.classList.toggle("recolhido");
-    bt.textContent = fechado ? "+" : "\u2212";
-    gsap.to(cartao, { duration: .45, ease: "power3.inOut" });
-  }
-  $("fe").addEventListener("click", () => recolhe($("cartaoE"), $("fe")));
-  $("fd").addEventListener("click", () => recolhe($("cartaoD"), $("fd")));
-  gsap.from([$("cartaoE"), $("cartaoD")], {
+  gsap.from([$("cartaoE")], {
     opacity: 0, y: 16, duration: .7, stagger: .09, ease: "power3.out", delay: .1, clearProps: "transform",
   });
   gsap.from(raiz.querySelector(".viz .abas"), { opacity: 0, y: 14, duration: .6, ease: "power3.out", delay: .3 });
