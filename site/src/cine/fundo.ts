@@ -36,7 +36,7 @@ export function montarFundo(raiz: HTMLElement): () => void {
     motor.step({ time: tempo, dt, a: 0, b: 1, mix: estado.mix, scatter: 1, dust: estado.poeira, life: .6, mouse: [0, 0, 0, 0] });
     const gl = motor.gl; gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height);
     motor.fade(.3);
-    motor.draw({ vp: c.vp, focus: d, aperture: .9, gain: .55, time: tempo, palette: pal });
+    motor.draw({ vp: c.vp, focus: d, aperture: .9, gain: .3, time: tempo, palette: pal });
     raf = requestAnimationFrame(quadro);
   }
   raf = requestAnimationFrame(quadro);
