@@ -276,7 +276,7 @@ export function montarHero(raiz: HTMLElement): () => void {
     motor.step({ time: tempo, dt, a: i, b: i + 1, mix: e, scatter: 1.1, dust: poeira, pulse: estado.pulso, life: 1, mouse: [...mp, rato.preso ? -1.1 : rato.forca] });
     cine.begin();
     motor.fade(.42);
-    motor.draw({ vp: c.vp, focus: poeira > .5 ? 2.2 : dist, aperture: .45 + poeira * .5, gain: (leve ? .6 : .2) * (1 + poeira * 2), time: tempo, palette: pal });
+    motor.draw({ vp: c.vp, focus: poeira > .5 ? 2.2 : dist, aperture: .45 + poeira * .5, gain: (leve ? .6 : .2) * (1 + poeira * 2) * (1 - Math.sin(Math.PI * e) * .55), time: tempo, palette: pal });
     cine.end({ time: tempo, kick: Math.sin(Math.PI * e) * .25, voice: 0, aspect, mx: rato.nx * .5 + .5, my: rato.ny * .5 + .5 }, dt);
 
     // legendas acompanham a forma, e somem durante a viagem
